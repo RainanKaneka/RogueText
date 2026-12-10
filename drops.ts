@@ -4,6 +4,8 @@ export interface DropItem {
   nome: string;
   descricao: string;
   tier: number;
+  /** Essência única de chefe final: sempre cai do chefe e é reservada para forjar Recompensas Exclusivas. */
+  essencia?: boolean;
 }
 
 // Todos os itens de drop do jogo
@@ -125,7 +127,37 @@ export const dropsDB: Record<string, DropItem> = {
   "Núcleo de Trevas": { nome: "Núcleo de Trevas", descricao: "Coração pulsante de trevas puras.", tier: 10 },
   "Placa Quitinosa Ancestral": { nome: "Placa Quitinosa Ancestral", descricao: "Armadura natural da Centopeia Anciã, milenária.", tier: 10 },
   "Mandíbula Venenosa": { nome: "Mandíbula Venenosa", descricao: "Mandíbula que injeta veneno incapacitante.", tier: 10 },
+
+  // ── Materiais da Montanha de Gelo ──────────────────────────────────
+  "Pelo Ártico": { nome: "Pelo Ártico", descricao: "Pelagem espessa e branca que retém o calor do corpo.", tier: 3 },
+  "Cristal de Gelo Bruto": { nome: "Cristal de Gelo Bruto", descricao: "Cristal que nunca derrete, nem mesmo perto do fogo.", tier: 3 },
+  "Núcleo Glacial": { nome: "Núcleo Glacial", descricao: "Esfera de gelo pulsante que mantém vivos os elementais do frio.", tier: 6 },
+  "Lágrima de Permafrost": { nome: "Lágrima de Permafrost", descricao: "Gota de gelo milenar, mais dura que o aço.", tier: 8 },
+
+  // ── Materiais do Reino das Chamas ──────────────────────────────────
+  "Escama Calcinada": { nome: "Escama Calcinada", descricao: "Escama enegrecida pelo calor, leve e resistente ao fogo.", tier: 3 },
+  "Brasa Viva": { nome: "Brasa Viva", descricao: "Carvão que pulsa como um coração e nunca esfria.", tier: 3 },
+  "Núcleo de Magma": { nome: "Núcleo de Magma", descricao: "Rocha derretida contida por uma casca de obsidiana.", tier: 6 },
+  "Pena de Fênix": { nome: "Pena de Fênix", descricao: "Pena que arde sem se consumir, símbolo de renascimento.", tier: 8 },
+
+  // ── Materiais do Reino das Trevas ──────────────────────────────────
+  "Fragmento de Sombra": { nome: "Fragmento de Sombra", descricao: "Lasca de escuridão sólida, fria ao toque.", tier: 3 },
+  "Ectoplasma Turvo": { nome: "Ectoplasma Turvo", descricao: "Resíduo espectral pegajoso, ainda impuro.", tier: 3 },
+  "Sangue Vampírico": { nome: "Sangue Vampírico", descricao: "Sangue escuro que se move sozinho dentro do frasco.", tier: 6 },
+  "Cristal de Alma": { nome: "Cristal de Alma", descricao: "Gema que aprisiona o eco de uma alma devorada.", tier: 8 },
+
+  // ── Essências de Chefes Finais (forjam as Recompensas Exclusivas) ───
+  "Selo do Senhor da Masmorra": { nome: "Selo do Senhor da Masmorra", descricao: "Selo real que comandava todas as criaturas das ruínas.", tier: 10, essencia: true },
+  "Coração do Dragão de Gelo": { nome: "Coração do Dragão de Gelo", descricao: "Coração congelado que ainda bate, lento como uma geleira.", tier: 10, essencia: true },
+  "Coração do Dragão de Fogo": { nome: "Coração do Dragão de Fogo", descricao: "Coração incandescente que derrete a pedra onde repousa.", tier: 10, essencia: true },
+  "Coroa do Senhor das Trevas": { nome: "Coroa do Senhor das Trevas", descricao: "Coroa de vazio puro; quem a toca ouve sussurros.", tier: 10, essencia: true },
 };
+
+/** Material genérico usado como fallback para criaturas sem tabela própria. */
+const FALLBACK_GENERICO: [string, string] = ["Couro Rasgado", "Fragmento de Osso Denso"];
+const FALLBACK_GELO: [string, string] = ["Cristal de Gelo Bruto", "Pelo Ártico"];
+const FALLBACK_FOGO: [string, string] = ["Brasa Viva", "Escama Calcinada"];
+const FALLBACK_TREVAS: [string, string] = ["Fragmento de Sombra", "Ectoplasma Turvo"];
 
 // Tabela de drops por criatura (inimigo → [drop1, drop2])
 export const tabelaDrops: Record<string, [string, string]> = {
@@ -177,43 +209,174 @@ export const tabelaDrops: Record<string, [string, string]> = {
   "Serpente de Fogo": ["Escama de Magma", "Órgão Ígneo"],
   "Servo das Sombras": ["Véu do Vazio", "Núcleo de Trevas"],
   "Centopeia Anciã": ["Placa Quitinosa Ancestral", "Mandíbula Venenosa"],
+
+  // ═══ MASMORRA ANTIGA (criaturas novas) ═══════════════════════════════
+  "Rato Gigante": ["Couro Rasgado", "Dente Quebrado"],
+  "Goblin Escoteiro": ["Orelha Pontuda", "Tendão Fino"],
+  "Aranha das Ruínas": ["Tendão Fino", "Glândula de Raiva"],
+  "Esqueleto Arqueiro": ["Fragmento de Osso Denso", "Tendão Fino"],
+  "Gosma Ácida": ["Resíduo de Alquimia", "Núcleo Biológico Instável"],
+  "Lobo das Cavernas": ["Garra das Sombras", "Pelo Umbrático"],
+  "Mímico": ["Pelo Misto Impregnado", "Ferrão de Serpente"],
+  "Esqueleto Guerreiro": ["Fragmento de Osso Denso", "Rebite Encantado"],
+  "Golem de Pedra Menor": ["Cascalho Endurecido", "Lasca de Granito Rúnico"],
+  "Bandido": ["Essência Sulfurosa", "Couro Rasgado"],
+  "Cavaleiro Caído": ["Fragmento de Rosário Profano", "Placa de Ferro Assombrada"],
+  "Armadura Pesada": ["Placa de Ferro Assombrada", "Rebite Encantado"],
+  "Troll Ancião": ["Couro Pedregoso", "Sangue Regenerativo Puro"],
+  "Cavaleiro Corrompido": ["Cinzas Sacrílegas", "Pedaço de Capa Sombria"],
+  "Titã Menor": ["Fragmento de Músculo Pétreo", "Cascalho Endurecido"],
+  "Dragão das Ruínas Menor": ["Cauda Farpada", "Essência Sulfurosa"],
+  "Elemental de Pedra": ["Pedaço de Rocha Viva", "Núcleo Sísmico"],
+  "Guarda Real Corrompido": ["Placa de Ferro Assombrada", "Cinzas Sacrílegas"],
+  "Guarda Real Esqueleto": ["Fragmento de Osso Denso", "Placa de Ferro Assombrada"],
+  "Behemoth": ["Carapaça Quirina", "Líquido Digestivo Corrosivo"],
+  "Golem de Ferro": ["Núcleo Sísmico", "Rebite Encantado"],
+  // Chefes da Masmorra Antiga
+  "Rei dos Goblins": ["Couro Rasgado", "Sangue Regenerativo Menor"],
+  "Troll Chefe": ["Sangue Regenerativo Menor", "Dente Quebrado"],
+  "Rainha Aranha": ["Seda Pegajosa Reforçada", "Glândula de Neurotoxina"],
+  "Campeão Caído": ["Placa de Ferro Assombrada", "Fragmento de Rosário Profano"],
+  "Golem Guardião": ["Lasca de Granito Rúnico", "Cascalho Endurecido"],
+  "Rei Perdido": ["Faixas Rituais Secas", "Poeira de Embalsamamento"],
+  "Minotauro Furioso": ["Ponta de Chifre Bruto", "Tendão Muscular Robusto"],
+  "Titã de Pedra": ["Fragmento de Músculo Pétreo", "Núcleo Sísmico"],
+  "Dragão das Ruínas": ["Escama Dracônica Ancestral", "Dente de Dragão Primordial"],
+  "Senhor da Masmorra": ["Selo do Senhor da Masmorra", "Runa de Morte Selada"],
+
+  // ═══ MONTANHA DE GELO ════════════════════════════════════════════════
+  "Lobo Ártico": ["Pelo Ártico", "Presa Canina"],
+  "Morcego de Gelo": ["Asa de Quiróptero", "Cristal de Gelo Bruto"],
+  "Goblin do Gelo": ["Orelha Pontuda", "Pelo Ártico"],
+  "Esqueleto de Gelo": ["Fragmento de Osso Denso", "Cristal de Gelo Bruto"],
+  "Elemental de Gelo Menor": ["Cristal de Gelo Bruto", "Núcleo Glacial"],
+  "Troll Congelado": ["Chifre Congelado", "Sangue Regenerativo Puro"],
+  "Aranha de Gelo": ["Seda Pegajosa Reforçada", "Cristal de Gelo Bruto"],
+  "Golem de Gelo": ["Núcleo Glacial", "Cascalho Endurecido"],
+  "Espectro do Frio": ["Véu Espectral", "Cristal de Gelo Bruto"],
+  "Yeti": ["Pelo Ártico", "Chifre Congelado"],
+  "Serpente de Gelo": ["Escama de Serpente Venenosa", "Núcleo Glacial"],
+  "Cavaleiro do Inverno": ["Placa de Ferro Assombrada", "Núcleo Glacial"],
+  "Wyrm de Gelo": ["Núcleo Glacial", "Lágrima de Permafrost"],
+  "Elemental de Gelo": ["Núcleo Glacial", "Lágrima de Permafrost"],
+  "Gigante de Gelo": ["Fragmento de Músculo Pétreo", "Lágrima de Permafrost"],
+  "Lich do Gelo": ["Fragmento de Filactéria", "Lágrima de Permafrost"],
+  "Valquíria Congelada": ["Véu Espectral", "Lágrima de Permafrost"],
+  "Titã do Gelo": ["Sangue de Colosso", "Lágrima de Permafrost"],
+  // Chefes da Montanha de Gelo
+  "Alfa dos Lobos Árticos": ["Pelo Ártico", "Presa Canina"],
+  "Troll Ancião Congelado": ["Chifre Congelado", "Sangue Regenerativo Puro"],
+  "Rainha das Aranhas de Gelo": ["Glândula de Neurotoxina", "Núcleo Glacial"],
+  "Golem Cristalino": ["Núcleo Glacial", "Núcleo Sísmico"],
+  "Yeti Patriarca": ["Chifre Congelado", "Pelo Ártico"],
+  "Cavaleiro do Inverno Eterno": ["Núcleo Glacial", "Placa de Ferro Assombrada"],
+  "Hidra de Gelo": ["Couro de Hidra", "Lágrima de Permafrost"],
+  "Gigante de Gelo Ancestral": ["Sangue de Colosso", "Lágrima de Permafrost"],
+  "Lich do Permafrost": ["Fragmento de Filactéria", "Lágrima de Permafrost"],
+  "Dragão de Gelo": ["Coração do Dragão de Gelo", "Escama Dracônica Ancestral"],
+
+  // ═══ REINO DAS CHAMAS ════════════════════════════════════════════════
+  "Salamandra Menor": ["Escama Calcinada", "Brasa Viva"],
+  "Morcego de Fogo": ["Asa de Quiróptero", "Brasa Viva"],
+  "Goblin do Fogo": ["Orelha Pontuda", "Essência Sulfurosa"],
+  "Elemental de Fogo Menor": ["Brasa Viva", "Núcleo de Magma"],
+  "Lagarto de Lava": ["Escama Calcinada", "Essência Sulfurosa"],
+  "Cavaleiro Flamejante": ["Placa de Ferro Assombrada", "Brasa Viva"],
+  "Fênix Menor": ["Pena de Fênix", "Brasa Viva"],
+  "Cão Infernal": ["Presa Canina", "Essência Sulfurosa"],
+  "Golem de Magma": ["Núcleo de Magma", "Cascalho Endurecido"],
+  "Demônio de Fogo": ["Chifre Farpado Infernal", "Cauda Farpada"],
+  "Serpente de Lava": ["Escama de Serpente Venenosa", "Núcleo de Magma"],
+  "Efreet": ["Brasa Abissal", "Núcleo de Magma"],
+  "Fênix": ["Pena de Fênix", "Brasa Abissal"],
+  "Titã do Vulcão": ["Sangue de Colosso", "Núcleo de Magma"],
+  "Quimera Flamejante": ["Pelo Misto Impregnado", "Ferrão de Serpente"],
+  "Dragão de Fogo Menor": ["Escama de Magma", "Brasa Abissal"],
+  "Senhor das Cinzas": ["Brasa Abissal", "Cinzas Sacrílegas"],
+  "Efreet Ancião": ["Órgão Ígneo", "Brasa Abissal"],
+  "Arauto do Inferno": ["Chifre Farpado Infernal", "Órgão Ígneo"],
+  // Chefes do Reino das Chamas
+  "Matriarca Salamandra": ["Escama Calcinada", "Brasa Viva"],
+  "Golem de Magma Ancestral": ["Núcleo de Magma", "Núcleo Sísmico"],
+  "Cavaleiro das Cinzas": ["Cinzas Sacrílegas", "Placa de Ferro Assombrada"],
+  "Cerbero Flamejante": ["Chifre Farpado Infernal", "Essência Sulfurosa"],
+  "Serpente de Lava Anciã": ["Escama de Magma", "Núcleo de Magma"],
+  "Fênix Ancestral": ["Pena de Fênix", "Órgão Ígneo"],
+  "Efreet Sultão": ["Órgão Ígneo", "Brasa Abissal"],
+  "Titã Vulcânico": ["Sangue de Colosso", "Escama de Magma"],
+  "Senhor do Inferno": ["Chifre Farpado Infernal", "Brasa Abissal"],
+  "Dragão de Fogo": ["Coração do Dragão de Fogo", "Escama de Magma"],
+
+  // ═══ REINO DAS TREVAS ════════════════════════════════════════════════
+  "Sombra Rastejante": ["Fragmento de Sombra", "Ectoplasma Turvo"],
+  "Morcego Sombrio": ["Asa de Quiróptero", "Fragmento de Sombra"],
+  "Goblin das Trevas": ["Orelha Pontuda", "Fragmento de Sombra"],
+  "Espectro Menor": ["Ectoplasma Turvo", "Véu Espectral"],
+  "Vampiro Menor": ["Sangue Vampírico", "Pedaço de Capa Sombria"],
+  "Esqueleto das Trevas": ["Fragmento de Osso Denso", "Fragmento de Sombra"],
+  "Assassino Sombrio": ["Garra das Sombras", "Pedaço de Capa Sombria"],
+  "Wraith": ["Véu Espectral", "Ectoplasma Puro"],
+  "Pesadelo Vivo": ["Fragmento de Sombra", "Cristal de Alma"],
+  "Vampiro Nobre": ["Presa de Sangue Nobre", "Sangue Vampírico"],
+  "Cavaleiro da Escuridão": ["Placa de Ferro Assombrada", "Pedaço de Capa Sombria"],
+  "Aranha Sombria": ["Seda Pegajosa Reforçada", "Glândula de Neurotoxina"],
+  "Demônio das Sombras": ["Chifre Farpado Infernal", "Cristal de Alma"],
+  "Lich das Trevas": ["Fragmento de Filactéria", "Cristal de Alma"],
+  "Ceifador": ["Pó de Alma Condensada", "Cristal de Alma"],
+  "Arquidemônio": ["Chifre Farpado Infernal", "Brasa Abissal"],
+  "Devorador de Almas": ["Pó de Alma Condensada", "Cristal de Alma"],
+  "Avatar das Trevas": ["Núcleo de Trevas", "Cristal de Alma"],
+  "Eco Abissal": ["Fragmento de Sombra", "Ectoplasma Turvo"],
+  // Chefes do Reino das Trevas
+  "Alfa das Sombras": ["Pelo Umbrático", "Garra das Sombras"],
+  "Conde Vampiro Menor": ["Sangue Vampírico", "Presa de Sangue Nobre"],
+  "Necromante do Véu": ["Tinta Necromântica Seca", "Dedo Mumificado Encantado"],
+  "Assassino Lorde": ["Garra das Sombras", "Pedaço de Capa Sombria"],
+  "Rainha Banshee": ["Véu Espectral", "Fragmento de Lamento"],
+  "Vampiro Ancestral": ["Presa de Sangue Nobre", "Sangue Vampírico"],
+  "Aracne Sombria": ["Seda Pegajosa Reforçada", "Glândula de Neurotoxina"],
+  "Lich Supremo": ["Fragmento de Filactéria", "Runa de Morte Selada"],
+  "Arquidemônio Selado": ["Chifre Farpado Infernal", "Véu do Vazio"],
+  "Senhor das Trevas": ["Coroa do Senhor das Trevas", "Núcleo de Trevas"],
 };
 
-export function rolarDrops(nomeInimigo: string, luck: number): string[] {
-  let drops = tabelaDrops[nomeInimigo];
-  
-  if (!drops) {
-    const isGelo = /(Gelo|Ártico|Frio|Yeti|Congelado|Permafrost|Cristalino)/i.test(nomeInimigo);
-    const isFogo = /(Fogo|Lava|Flamejante|Infernal|Magma|Cinzas|Vulcão|Vulcânico|Salamandra|Fênix|Efreet)/i.test(nomeInimigo);
-    const isTrevas = /(Sombra|Trevas|Sombrio|Espectro|Pesadelo|Vampiro|Assassino|Banshee|Lich|Demônio|Alma|Ceifador|Wraith)/i.test(nomeInimigo);
-    
-    let drop1 = `Fragmento de ${nomeInimigo}`;
-    let drop2 = `Essência de ${nomeInimigo}`;
-    
-    if (isGelo) {
-      drop1 = `Fragmento Congelado de ${nomeInimigo}`;
-      drop2 = `Essência Gelada de ${nomeInimigo}`;
-    } else if (isFogo) {
-      drop1 = `Fragmento Ígneo de ${nomeInimigo}`;
-      drop2 = `Cinzas de ${nomeInimigo}`;
-    } else if (isTrevas) {
-      drop1 = `Fragmento Sombrio de ${nomeInimigo}`;
-      drop2 = `Essência Corrupta de ${nomeInimigo}`;
-    }
-    
-    // Registrar no dropsDB dinamicamente
-    if (!dropsDB[drop1]) dropsDB[drop1] = { nome: drop1, descricao: `Material extraído de ${nomeInimigo}.`, tier: 3 };
-    if (!dropsDB[drop2]) dropsDB[drop2] = { nome: drop2, descricao: `Material raro de ${nomeInimigo}.`, tier: 4 };
-    
-    // Typecast to any because the type definition expects a tuple [string, string] but an array is fine here for our logic
-    drops = [drop1, drop2] as any;
-  }
+/** Tabela de drops de uma criatura (com fallback temático para nomes sem tabela própria). */
+export function getDropsDaCriatura(nomeInimigo: string): [string, string] {
+  const tabela = tabelaDrops[nomeInimigo];
+  if (tabela) return tabela;
+  if (/(Gelo|Ártico|Frio|Yeti|Congelado|Permafrost|Cristalino|Inverno)/i.test(nomeInimigo)) return FALLBACK_GELO;
+  if (/(Fogo|Lava|Flamejante|Infernal|Magma|Cinzas|Vulcão|Vulcânico|Salamandra|Fênix|Efreet)/i.test(nomeInimigo)) return FALLBACK_FOGO;
+  if (/(Sombra|Trevas|Sombrio|Espectro|Pesadelo|Vampiro|Assassino|Banshee|Lich|Demônio|Alma|Ceifador|Wraith)/i.test(nomeInimigo)) return FALLBACK_TREVAS;
+  return FALLBACK_GENERICO;
+}
 
+export function ehEssenciaDeChefe(nomeMaterial: string): boolean {
+  return dropsDB[nomeMaterial]?.essencia === true;
+}
+
+/** Metadados do material no catálogo dropsDB (para o Diário do Explorador 2.0). */
+export function getInfoMaterial(nomeMaterial: string): DropItem | null {
+  return dropsDB[nomeMaterial] ?? null;
+}
+
+/** Lista todas as criaturas registradas em tabelaDrops que derrubam determinado material. */
+export function obterFontesDoMaterial(nomeMaterial: string): string[] {
+  const fontes: string[] = [];
+  for (const [monstro, par] of Object.entries(tabelaDrops)) {
+    if (par[0] === nomeMaterial || par[1] === nomeMaterial) {
+      fontes.push(monstro);
+    }
+  }
+  return fontes;
+}
+
+export function rolarDrops(nomeInimigo: string, luck: number): string[] {
   const chance = Math.min(0.85, 0.50 + luck * 0.01);
   const resultado: string[] = [];
 
-  for (const item of drops) {
-    if (Math.random() < chance) {
+  for (const item of getDropsDaCriatura(nomeInimigo)) {
+    // Essências de chefes finais sempre caem (são a chave das Recompensas Exclusivas)
+    if (ehEssenciaDeChefe(item) || Math.random() < chance) {
       resultado.push(item);
     }
   }

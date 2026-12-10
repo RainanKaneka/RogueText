@@ -1,5 +1,10 @@
 const SAVE_KEY = 'roguetext_save';
 
+export interface AlvoDeCaca {
+  tipo: "RECEITA" | "MATERIAL";
+  nome: string;
+}
+
 export interface SaveData {
   andarMaxAlcancado: number;
   gold: number;
@@ -18,6 +23,18 @@ export interface SaveData {
   expedicoesConcluidas?: string[];
   monstrosVistos?: string[];
   itensVistos?: string[];
+  /** Nível de refinamento (+1 a +5) por nome de arma. Perder a última cópia da arma perde o refino. */
+  refinos?: Record<string, number>;
+  /** Habilidades fixadas como favoritas no menu de combate (ocupam as primeiras teclas). */
+  skillsFavoritas?: string[];
+  /** Última expedição jogada (o Lobby sugere voltar nela). */
+  ultimaExpedicao?: { id: string; andar: number; resultado: string };
+  /** Andar mais fundo alcançado em cada expedição. */
+  andarMaxPorExpedicao?: Record<string, number>;
+  /** Expedições que o jogador já iniciou pelo menos uma vez (Fase 4.5). */
+  expedicoesVisitadas?: string[];
+  /** Receita do Ferreiro ou Material fixado como Alvo de Caça no Diário (Fase 4.5). */
+  alvoDeCaca?: AlvoDeCaca | null;
 }
 
 const DEFAULT_SAVE: SaveData = {
@@ -70,6 +87,10 @@ export function registrarExpedicaoConcluida(expedicaoId: string): void {
     save.expedicoesConcluidas = [];
   }
   save.expedicoesConcluidas.push(expedicaoId);
+  if (!save.expedicoesVisitadas) save.expedicoesVisitadas = [];
+  if (!save.expedicoesVisitadas.includes(expedicaoId)) {
+    save.expedicoesVisitadas.push(expedicaoId);
+  }
   salvarSave(save);
 }
 
@@ -142,7 +163,14 @@ export function removerItemExtra(nomeItem: string): void {
   const save = lerSave();
   let removido = false;
   const iArma = save.armasExtras.indexOf(nomeItem);
-  if (iArma !== -1) { save.armasExtras.splice(iArma, 1); removido = true; }
+  if (iArma !== -1) {
+    save.armasExtras.splice(iArma, 1);
+    removido = true;
+    // Sem cópias restantes da arma: o refinamento se perde junto com ela
+    if (!save.armasExtras.includes(nomeItem) && save.refinos?.[nomeItem]) {
+      delete save.refinos[nomeItem];
+    }
+  }
   
   const iArmadura = save.armadurasExtras.indexOf(nomeItem);
   if (!removido && iArmadura !== -1) { save.armadurasExtras.splice(iArmadura, 1); removido = true; }
@@ -163,6 +191,17 @@ export function adicionarConsumivelExtra(nomeItem: string): void {
   const save = lerSave();
   save.consumiveisExtras.push(nomeItem);
   salvarSave(save);
+}
+
+export function removerConsumivelExtra(nomeItem: string): boolean {
+  const save = lerSave();
+  const idx = save.consumiveisExtras.indexOf(nomeItem);
+  if (idx !== -1) {
+    save.consumiveisExtras.splice(idx, 1);
+    salvarSave(save);
+    return true;
+  }
+  return false;
 }
 
 export function limparConsumiveisExtras(): void {
@@ -210,8 +249,9 @@ export function consumirDrops(receita: Record<string, number>): boolean {
   
   // Consome
   for (const [material, qtdReq] of Object.entries(receita)) {
-    dropsSeguros[material] -= qtdReq;
-    if (dropsSeguros[material] <= 0) delete dropsSeguros[material];
+    const atual = (dropsSeguros[material] ?? 0) - qtdReq;
+    if (atual <= 0) delete dropsSeguros[material];
+    else dropsSeguros[material] = atual;
   }
   
   salvarSave(save);
@@ -250,3 +290,86 @@ export function lerLoadout(): LoadoutSalvo {
   };
 }
 
+export function lerRefinos(): Record<string, number> {
+  return { ...(lerSave().refinos ?? {}) };
+}
+
+export function definirRefino(nomeArma: string, nivel: number): void {
+  const save = lerSave();
+  if (!save.refinos) save.refinos = {};
+  if (nivel <= 0) delete save.refinos[nomeArma];
+  else save.refinos[nomeArma] = nivel;
+  salvarSave(save);
+}
+
+export function lerSkillsFavoritas(): string[] {
+  return [...(lerSave().skillsFavoritas ?? [])];
+}
+
+export function alternarSkillFavorita(nome: string): string[] {
+  const save = lerSave();
+  const atual = save.skillsFavoritas ?? [];
+  save.skillsFavoritas = atual.includes(nome) ? atual.filter(n => n !== nome) : [...atual, nome];
+  salvarSave(save);
+  return [...save.skillsFavoritas];
+}
+
+/** Registra o fim de uma run: última expedição jogada e recorde de andar dela. */
+export function registrarFimDeRun(expedicaoId: string, andar: number, resultado: string): void {
+  const save = lerSave();
+  save.ultimaExpedicao = { id: expedicaoId, andar, resultado };
+  const recordes = save.andarMaxPorExpedicao ?? {};
+  recordes[expedicaoId] = Math.max(recordes[expedicaoId] ?? 0, andar);
+  save.andarMaxPorExpedicao = recordes;
+  if (!save.expedicoesVisitadas) save.expedicoesVisitadas = [];
+  if (!save.expedicoesVisitadas.includes(expedicaoId)) {
+    save.expedicoesVisitadas.push(expedicaoId);
+  }
+  salvarSave(save);
+}
+
+/** Marca uma expedição como visitada logo ao iniciá-la (libera sua página no Diário 2.0). */
+export function registrarExpedicaoVisitada(expedicaoId: string): void {
+  const save = lerSave();
+  if (!save.expedicoesVisitadas) save.expedicoesVisitadas = [];
+  if (!save.expedicoesVisitadas.includes(expedicaoId)) {
+    save.expedicoesVisitadas.push(expedicaoId);
+    salvarSave(save);
+  }
+}
+
+/** Retorna todas as expedições já visitadas (retrocompatível com saves anteriores à Fase 4.5). */
+export function lerExpedicoesVisitadas(): string[] {
+  const save = lerSave();
+  const visitadas = new Set<string>(save.expedicoesVisitadas ?? []);
+  (save.expedicoesConcluidas ?? []).forEach((id) => visitadas.add(id));
+  if (save.ultimaExpedicao?.id) visitadas.add(save.ultimaExpedicao.id);
+  Object.keys(save.andarMaxPorExpedicao ?? {}).forEach((id) => visitadas.add(id));
+  if (save.andarMaxAlcancado > 0 || (save.monstrosVistos?.length ?? 0) > 0) {
+    visitadas.add("ancient_dungeon");
+  }
+  const ordemCanonica = ["ancient_dungeon", "frost_mountain", "flame_kingdom", "shadow_realm"];
+  return ordemCanonica.filter((id) => visitadas.has(id));
+}
+
+export function lerAlvoDeCaca(): AlvoDeCaca | null {
+  return lerSave().alvoDeCaca ?? null;
+}
+
+export function definirAlvoDeCaca(alvo: AlvoDeCaca | null): void {
+  const save = lerSave();
+  save.alvoDeCaca = alvo;
+  salvarSave(save);
+}
+
+/** Fixa ou desfixa uma Receita ou Material como [★ Alvo de Caça]. */
+export function alternarAlvoDeCaca(tipo: AlvoDeCaca["tipo"], nome: string): AlvoDeCaca | null {
+  const atual = lerAlvoDeCaca();
+  if (atual && atual.tipo === tipo && atual.nome === nome) {
+    definirAlvoDeCaca(null);
+    return null;
+  }
+  const novo: AlvoDeCaca = { tipo, nome };
+  definirAlvoDeCaca(novo);
+  return novo;
+}

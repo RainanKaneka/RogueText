@@ -1,10 +1,13 @@
-import type { enemy } from './enemies.js';
-import { mainCharacter } from './mainCharacter.js'
-import chalk from 'chalk';
+import type { enemy } from "./enemies.js";
+import type { mainCharacter } from "./mainCharacter.js";
+import { pushCombatLog } from "./combatLog.js";
+import { aquecerGeada, iluminarInimigoNoBreu, multiplicadorCuraClima } from "./climate.js";
+import { registrarContrajogoSoberano } from "./bossMechanics.js";
+import { BONUS_MAGIA_POR_NIVEL } from "./balance.js";
 
 export interface IAttack {
-  attackPower: number
-  attack(): number
+  attackPower: number;
+  attack(): number;
 }
 
 export type Raridade = "COMUM" | "RARA" | "EPICA" | "LENDARIA" | "UNICA";
@@ -15,55 +18,116 @@ export interface Habilidade {
   tipo: "ATIVA" | "PASSIVA";
   raridade: Raridade;
   nivel: 1 | 2 | 3;
-  getUpgradeDescricao?(): string; // NOVO: Adiciona a propriedade raridade
-  custoMana?: number;     // NOVO
-  custoEnergia?: number;  // NOVO
-  classeExclusiva?: string; // NOVO: Restringe a habilidade para uma classe específica
+  getUpgradeDescricao?(): string;
+  custoMana?: number;
+  custoEnergia?: number;
+  custoVida?: number;
+  /** Custo de vida em fração da Vida máxima; o custo real é o maior entre este e `custoVida`. */
+  custoVidaPct?: number;
+  alvoUnico?: boolean;
+  classeExclusiva?: string;
+  /** Texto de custo especial (ex.: "Toda MP + EP") quando não há custo fixo. */
+  custoTexto?: string;
   usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean;
-  onTurn?(jogador: mainCharacter, inimigos: enemy[]): void; // NOVO: Mude para retornar boolean
+  onTurn?(jogador: mainCharacter, inimigos: enemy[]): void;
+}
+
+export type CategoriaHabilidade = "DANO" | "CONTROLE" | "SUPORTE";
+
+/** Categoria usada para filtrar o menu de Habilidades em combate. */
+export const CATEGORIA_HABILIDADE: Record<string, CategoriaHabilidade> = {
+  "Golpe Forte": "DANO",
+  "Bola de Fogo": "DANO",
+  "Drenar Vida": "DANO",
+  "Raio Negro": "DANO",
+  "Cortes em Leque": "DANO",
+  "Mata-Gigantes": "DANO",
+  "Rajada Mística": "DANO",
+  "Canção Enlouquecedora": "CONTROLE",
+  "Relâmpago": "CONTROLE",
+  "Nevasca": "CONTROLE",
+  "Fúria Berserker": "SUPORTE",
+  "Postura Defensiva": "SUPORTE",
+  "Cura Mágica": "SUPORTE",
+  "Velocidade": "SUPORTE",
+  "Fúria Descontrolada": "SUPORTE",
+  "Grito de Guerra": "SUPORTE",
+  "Golpe Duplo": "DANO",
+  "Seta Arcana": "DANO",
+  "Lâmina Envenenada": "DANO",
+  "Barreira Arcana": "SUPORTE",
+  "Execução": "DANO",
+  "Maldição Ancestral": "CONTROLE",
+  "Lâmina Fantasma": "DANO",
+  "Cometa": "DANO",
+  "Juízo Final": "DANO",
+};
+
+export function categoriaDaHabilidade(h: Habilidade): CategoriaHabilidade {
+  return CATEGORIA_HABILIDADE[h.nome] ?? "DANO";
 }
 
 export class Attack implements IAttack {
-  attackPower: number = 0
+  attackPower: number = 0;
 
   attack(): number {
-
-    console.log(`Você causou ${this.attackPower} de dano`)
-
-    return this.attackPower
-
+    return this.attackPower;
   }
-
 }
 
-// Helper: fórmula de escalonamento de atributo para habilidades
-// Usa a mesma curva quadrática das armas para consistência de poder
-const calcBonusAtributo = (atributo: number, multiplicador: number = 0.12): number => {
-  return Math.floor(((atributo ** 2) * 2 * atributo / 3) * multiplicador);
+/**
+ * Fator extra das habilidades sobre a curva das armas: skills consomem MP/EP/HP,
+ * então escalam ~2x um grau equivalente de arma (multiplicador 0.12 ≈ grau S de arma).
+ */
+const FATOR_ESCALA_SKILL = 2;
+
+/**
+ * Bônus de atributo das habilidades — mesma curva QUADRÁTICA das armas (artefacts.ts):
+ *   bônus = ⌊(2A + 0.6A²) × multiplicador × FATOR_ESCALA_SKILL⌋
+ * (Antes era cúbica: ⌊(2/3)A³ × mult⌋, que explodia para +2.600 de dano com INT 25.)
+ */
+/** Magias de base fixa crescem com o nível do herói (balance.ts) para não ficarem atrás das armas. */
+export const escalaMagiaPorNivel = (jogador: mainCharacter): number => 1 + BONUS_MAGIA_POR_NIVEL * Math.max(0, jogador.level - 1);
+
+/** Custo de Vida efetivo de uma habilidade (fixo ou % da Vida máxima, o que for maior). */
+export function custoVidaDe(h: Pick<Habilidade, "custoVida" | "custoVidaPct">, jogador: mainCharacter): number {
+  return Math.max(h.custoVida ?? 0, Math.floor(jogador.maxLife * (h.custoVidaPct ?? 0)));
+}
+
+export const calcBonusAtributo = (atributo: number, multiplicador: number = 0.12): number => {
+  const a = Math.max(0, atributo);
+  return Math.floor((a * 2 + a ** 2 * 0.6) * multiplicador * FATOR_ESCALA_SKILL);
 };
 
-// Habilidades especiais que podem ser usadas em batalha
+// =====================================================================
+// HABILIDADES ATIVAS E PASSIVAS (v1 -> v2 -> v3)
+// =====================================================================
+
 export class GolpeForte implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Golpe Forte";
-  descricao = "Dano massivo único — escala com Força (STR).";
+  descricao = "Dano físico pesado em um alvo e o derruba — escala com Força (STR).";
   tipo = "ATIVA" as const;
   raridade: Raridade = "RARA";
   custoEnergia = 30;
+  alvoUnico = true;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Base: Arma x1.2 ➔ Arma x1.5 | Bônus STR: 12% ➔ 15%";
-    if (this.nivel === 2) return "Dano Base: Arma x1.5 ➔ Arma x2.0 | Bônus STR: 15% ➔ 20% | Aplica Vulnerável (2 turnos)";
+    if (this.nivel === 1) return "Dano Arma: x1.2 ➔ x1.5 | Escala FOR: 12% ➔ 15%";
+    if (this.nivel === 2) return "Dano Arma: x1.5 ➔ x2.0 | Escala FOR: 15% ➔ 20% | Aplica Vulnerável (2t)";
     return "Nível Máximo";
   }
 
   usar(jogador: mainCharacter, inimigos: enemy[], alvo: number): boolean {
     if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Você não tem Energia suficiente! (Necessário: ${this.custoEnergia})`));
+      pushCombatLog(`! Energia insuficiente para Golpe Forte (${this.custoEnergia} EP).`);
       return false;
     }
+    const inimigo = inimigos[alvo];
+    if (!inimigo) return false;
+
     jogador.energy -= this.custoEnergia;
-    
+
     const multArma = this.nivel === 1 ? 1.2 : this.nivel === 2 ? 1.5 : 2.0;
     const multStr = this.nivel === 1 ? 0.12 : this.nivel === 2 ? 0.15 : 0.20;
 
@@ -72,25 +136,25 @@ export class GolpeForte implements Habilidade {
     let dano = jogador.calcularDanoSkill(Math.floor(danoBase + bonusStr));
 
     let isCrit = false;
-    if (Math.random() <= jogador.taxaCritica) {
+    const furiaAtiva = jogador.activeBuffs.some((b) => b.name === "Fúria Descontrolada");
+    if (furiaAtiva || Math.random() <= jogador.taxaCritica) {
       dano = Math.floor(dano * 1.5);
       isCrit = true;
     }
 
-    inimigos[alvo].life -= dano;
-    const lifesteal = jogador.aplicarRouboDeVida(dano);
-    let logMsg = `💪 Você acerta um GOLPE FORTE ${isCrit ? "CRÍTICO " : ""}no ${inimigos[alvo].name} causando ${dano} de dano! (Bônus STR: +${bonusStr})`;
-    if (lifesteal > 0) logMsg += ` (Roubou ${lifesteal} vida)`;
-    console.log(chalk.yellowBright(logMsg));
+    const danoCausado = inimigo.receberDano(dano);
+    const lifesteal = jogador.aplicarRouboDeVida(danoCausado);
+    let logMsg = `> 💪 GOLPE FORTE${isCrit ? " CRÍTICO" : ""} em ${inimigo.name}: ${danoCausado} de dano!`;
+    if (lifesteal > 0) logMsg += ` (+${lifesteal} HP)`;
+    pushCombatLog(logMsg);
 
-    if (!inimigos[alvo].jaCaiu) {
-      inimigos[alvo].adicionarCondicao({ nome: "Caído", duracao: 1 });
-    } else {
-      console.log(chalk.gray(`O inimigo ${inimigos[alvo].name} já caiu antes e evitou ser derrubado novamente.`));
-    }
-
-    if (this.nivel === 3 && inimigos[alvo].life > 0) {
-      inimigos[alvo].adicionarCondicao({ nome: "Vulnerável", duracao: 2 });
+    if (inimigo.life > 0) {
+      if (isCrit) iluminarInimigoNoBreu(inimigo, "Crítico");
+      inimigo.adicionarCondicao({ nome: "Caído", duracao: 1 });
+      if (this.nivel === 3) {
+        inimigo.adicionarCondicao({ nome: "Vulnerável", duracao: 2 });
+        pushCombatLog(`* 💔 ${inimigo.name} ficou Vulnerável (+25% dano sofrido por 2t)!`);
+      }
     }
 
     return true;
@@ -100,43 +164,46 @@ export class GolpeForte implements Habilidade {
 export class BolaDeFogo implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Bola de Fogo";
-  descricao = "Dano em área — escala com Inteligência (INT).";
+  descricao = "Explosão em área que incendeia os inimigos — escala com Inteligência (INT). A base cresce +10% por nível do herói.";
   tipo = "ATIVA" as const;
   custoMana = 20;
   raridade: Raridade = "COMUM";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Base: 10 ➔ 15 | Bônus INT: 10% ➔ 12%";
-    if (this.nivel === 2) return "Dano Base: 15 ➔ 20 | Bônus INT: 12% ➔ 15% | Queimadura: 1 ➔ 2 turnos";
+    if (this.nivel === 1) return "Dano Base: 10 ➔ 15 | Escala INT: 10% ➔ 12%";
+    if (this.nivel === 2) return "Dano Base: 15 ➔ 22 | Escala INT: 12% ➔ 15% | Queimadura: 1t ➔ 2t";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Você não tem Mana suficiente! (Necessário: ${this.custoMana})`));
+      pushCombatLog(`! Mana insuficiente para Bola de Fogo (${this.custoMana} MP).`);
       return false;
     }
     jogador.mana -= this.custoMana;
-    
-    const danoBase = this.nivel === 1 ? 10 : this.nivel === 2 ? 15 : 20;
+
+    const danoBase = Math.floor((this.nivel === 1 ? 10 : this.nivel === 2 ? 15 : 22) * escalaMagiaPorNivel(jogador));
     const multInt = this.nivel === 1 ? 0.10 : this.nivel === 2 ? 0.12 : 0.15;
     const turnosQueimadura = this.nivel === 3 ? 2 : 1;
 
     const bonusInt = calcBonusAtributo(jogador.intelligence, multInt);
-    const danoTotal = jogador.calcularDanoSkill(danoBase + bonusInt);
-    
-    console.log(chalk.bgRed.white.bold(`🔥 Você conjura uma Bola de Fogo! (Bônus INT: +${bonusInt})`));
-    for (let inimigo of inimigos) {
-      if (inimigo.life > 0) {
-        inimigo.life -= danoTotal;
-        const lifesteal = jogador.aplicarRouboDeVida(danoTotal);
-        let msg = `O ${inimigo.name} sofreu ${danoTotal} de dano mágico!`;
-        if (lifesteal > 0) msg += ` (Roubou ${lifesteal} vida)`;
-        console.log(chalk.redBright(msg));
+    const danoBruto = jogador.calcularDanoSkill(danoBase + bonusInt);
 
-        // Aplica Queimando
+    pushCombatLog(`> 🔥 BOLA DE FOGO conjurada! (-${this.custoMana} MP)`);
+    aquecerGeada(1, "Bola de Fogo");
+    for (const inimigo of inimigos) {
+      if (inimigo.life > 0) {
+        const danoCausado = inimigo.receberDano(danoBruto);
+        const lifesteal = jogador.aplicarRouboDeVida(danoCausado);
+        let msg = `* ${inimigo.name} sofreu ${danoCausado} de dano mágico!`;
+        if (lifesteal > 0) msg += ` (+${lifesteal} HP)`;
+        pushCombatLog(msg);
+
         if (inimigo.life > 0) {
-          inimigo.adicionarCondicao({ nome: "Queimando", duracao: turnosQueimadura, danoPorTurno: Math.floor(danoTotal * 0.3) });
+          const tickBurn = Math.max(3, Math.floor(danoCausado * 0.3));
+          inimigo.adicionarCondicao({ nome: "Queimando", duracao: turnosQueimadura, danoOpcional: tickBurn });
+          iluminarInimigoNoBreu(inimigo, "Bola de Fogo");
+          registrarContrajogoSoberano(inimigo, "FOGO");
         }
       }
     }
@@ -147,44 +214,45 @@ export class BolaDeFogo implements Habilidade {
 export class PosturaDefensiva implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Postura Defensiva";
-  descricao = "Usa 15 de Energia. Reduz o dano sofrido no próximo turno.";
+  descricao = "Reduz o dano recebido pelos próximos ataques inimigos.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "COMUM";
   custoEnergia = 15;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Duração: 1 ➔ 2 turnos | Redução Dano: 30% ➔ 40%";
-    if (this.nivel === 2) return "Redução Dano: 40% ➔ 50% | Ganha 20 Energia ao ser atacado";
+    if (this.nivel === 1) return "Duração: 1t ➔ 2t | Mitigação: 30% ➔ 40%";
+    if (this.nivel === 2) return "Mitigação: 40% ➔ 50% | Concede +12 DEF adicional";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Energia insuficiente! (Necessário: ${this.custoEnergia})`));
+      pushCombatLog(`! Energia insuficiente para Postura Defensiva (${this.custoEnergia} EP).`);
       return false;
     }
     jogador.energy -= this.custoEnergia;
-    
-    const reducao = this.nivel === 1 ? 0.70 : this.nivel === 2 ? 0.60 : 0.50; // 30%, 40%, 50% reduction
-    const duracao = this.nivel === 1 ? 1 : 2;
 
-    jogador.activeBuffs.push({
-      name: "Defesa Absoluta",
+    const multDanoSofrido = this.nivel === 1 ? 0.70 : this.nivel === 2 ? 0.60 : 0.50;
+    const duracao = this.nivel === 1 ? 1 : 2;
+    const bonusDef = this.nivel === 3 ? 12 : 0;
+
+    jogador.adicionarBuff({
+      name: "Postura Defensiva",
       duration: duracao,
-      apply: (p) => { p.danoSofridoMultiplier *= reducao; },
-      remove: (p) => { p.danoSofridoMultiplier /= reducao; }
+      apply: (p) => {
+        p.danoSofridoMultiplier *= multDanoSofrido;
+        p.defense += bonusDef;
+        p.bloqueando = true;
+      },
+      remove: (p) => {
+        p.danoSofridoMultiplier /= multDanoSofrido;
+        p.defense -= bonusDef;
+        p.bloqueando = false;
+      },
     });
 
-    // We don't have an "on attack received" hook easily without changing core logic, 
-    // so we'll simulate the energy gain for level 3 by giving a regen buff or simply increasing defense more.
-    if (this.nivel === 3) {
-        jogador.adicionarCondicao({ nome: "Revigorando", duracao: 2, curaPorTurno: 0 }); // Just a placeholder if we want to expand
-        // For simplicity we will heal energy immediately to simulate "brace"
-        jogador.energy = Math.min(jogador.maxEnergy, jogador.energy + 20);
-        console.log(chalk.blueBright(`Postura Defensiva v3 ativada! Recuperou 20 Energia instantaneamente.`));
-    }
-
-    console.log(chalk.bgBlue.white.bold(`\n🛡️ Você assume uma Postura Defensiva! (Dano recebido reduzido em ${Math.round((1 - reducao) * 100)}% por ${duracao} turnos)`));
+    const perc = Math.round((1 - multDanoSofrido) * 100);
+    pushCombatLog(`> 🛡️ POSTURA DEFENSIVA: -${perc}% dano recebido${bonusDef > 0 ? ` e +${bonusDef} DEF` : ""} (${duracao}t).`);
     return true;
   }
 }
@@ -192,39 +260,39 @@ export class PosturaDefensiva implements Habilidade {
 export class Cura implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Cura Mágica";
-  descricao = "Usa 20 de Mana. Restaura Vida (escala com INT).";
+  descricao = "Restaura Vida com magia — escala com Inteligência (INT). A base cresce +10% por nível do herói.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "COMUM";
   custoMana = 20;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Cura Base: 20 ➔ 30 | Bônus INT: 20% ➔ 30%";
-    if (this.nivel === 2) return "Cura Base: 30 ➔ 50 | Purifica 1 condição negativa";
+    if (this.nivel === 1) return "Cura Base: 20 ➔ 32 | Escala INT: 20% ➔ 30%";
+    if (this.nivel === 2) return "Cura Base: 32 ➔ 50 | Purifica 1 condição negativa";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
+      pushCombatLog(`! Mana insuficiente para Cura Mágica (${this.custoMana} MP).`);
       return false;
     }
     jogador.mana -= this.custoMana;
-    
-    const curaBase = this.nivel === 1 ? 20 : this.nivel === 2 ? 30 : 50;
-    const multInt = this.nivel === 1 ? 0.20 : this.nivel === 2 ? 0.30 : 0.30;
-    
+
+    const curaBase = Math.floor((this.nivel === 1 ? 20 : this.nivel === 2 ? 32 : 50) * escalaMagiaPorNivel(jogador));
+    const multInt = this.nivel === 1 ? 0.20 : 0.30;
     const bonusInt = calcBonusAtributo(jogador.intelligence, multInt);
-    const totalCura = curaBase + bonusInt;
-    
-    jogador.life = Math.min(jogador.maxLife, jogador.life + totalCura);
-    console.log(chalk.bgGreen.black.bold(`\n🌿 CURA! Você recuperou ${totalCura} de Vida. (Bônus INT: +${bonusInt})`));
+
+    const hpAntes = jogador.life;
+    jogador.curar(curaBase + bonusInt);
+    const curadoReal = jogador.life - hpAntes;
+    pushCombatLog(`> 🌿 CURA MÁGICA: +${curadoReal} HP restaurado!`);
 
     if (this.nivel === 3) {
-      const negativos = ["Envenenado", "Sangrando", "Queimando", "Caído", "Vulnerável"];
-      const index = jogador.condicoes.findIndex(c => negativos.includes(c.nome));
-      if (index !== -1) {
-        const removido = jogador.condicoes.splice(index, 1)[0];
-        console.log(chalk.greenBright(`A Cura Mágica purificou a condição: ${removido.nome}!`));
+      const negativos = ["Envenenado", "Sangrando", "Queimando", "Lentidão", "Amedrontado", "Vulnerável"];
+      const idx = jogador.condicoes.findIndex((c) => negativos.includes(c.nome));
+      if (idx !== -1) {
+        const removido = jogador.condicoes.splice(idx, 1)[0]!;
+        pushCombatLog(`* ✨ Purificou a condição [${removido.nome}]!`);
       }
     }
 
@@ -235,39 +303,42 @@ export class Cura implements Habilidade {
 export class DrenarVida implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Drenar Vida";
-  descricao = "Usa 15 de Mana. Dano médio, cura igual ao dano.";
+  descricao = "Suga a força vital do alvo, convertendo o dano causado em Vida. A base cresce +10% por nível do herói.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "RARA";
   custoMana = 15;
+  alvoUnico = true;
   classeExclusiva = "Necromante";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Base: 15 ➔ 20 | Bônus INT: 15% ➔ 20%";
-    if (this.nivel === 2) return "Dano Base: 20 ➔ 30 | Bônus INT: 20% ➔ 25% | Roubo 100% ➔ 150%";
+    if (this.nivel === 1) return "Dano Base: 15 ➔ 22 | Escala INT: 18% ➔ 24%";
+    if (this.nivel === 2) return "Dano Base: 22 ➔ 32 | Escala INT: 24% ➔ 30% | Cura: 100% ➔ 150%";
     return "Nível Máximo";
   }
 
   usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
     if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
+      pushCombatLog(`! Mana insuficiente para Drenar Vida (${this.custoMana} MP).`);
       return false;
     }
+    const inimigo = inimigos[alvoAtual];
+    if (!inimigo) return false;
+
     jogador.mana -= this.custoMana;
 
-    const danoBase = this.nivel === 1 ? 15 : this.nivel === 2 ? 20 : 30;
-    const multInt = this.nivel === 1 ? 0.15 : this.nivel === 2 ? 0.20 : 0.25;
+    const danoBase = Math.floor((this.nivel === 1 ? 15 : this.nivel === 2 ? 22 : 32) * escalaMagiaPorNivel(jogador));
+    const multInt = this.nivel === 1 ? 0.18 : this.nivel === 2 ? 0.24 : 0.30;
     const multCura = this.nivel === 3 ? 1.5 : 1.0;
 
     const bonusInt = calcBonusAtributo(jogador.intelligence, multInt);
-    const dano = jogador.calcularDanoSkill(danoBase + bonusInt);
+    const danoBruto = jogador.calcularDanoSkill(danoBase + bonusInt);
+    const danoCausado = inimigo.receberDano(danoBruto);
 
-    const inimigo = inimigos[alvoAtual];
-    inimigo.life -= dano;
-    
-    const curaReal = Math.floor(dano * multCura);
-    jogador.life = Math.min(jogador.maxLife, jogador.life + curaReal);
-    
-    console.log(chalk.bgMagenta.white.bold(`\n🦇 Você drenou ${dano} de Vida de ${inimigo.name}! (Curou ${curaReal})`));
+    const hpAntes = jogador.life;
+    jogador.curar(Math.floor(danoCausado * multCura));
+    const curado = jogador.life - hpAntes;
+
+    pushCombatLog(`> 🦇 DRENAR VIDA em ${inimigo.name}: ${danoCausado} de dano (+${curado} HP)!`);
     return true;
   }
 }
@@ -275,89 +346,99 @@ export class DrenarVida implements Habilidade {
 export class FuriaBerserker implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Fúria Berserker";
-  descricao = "Usa 25 de Vida. Aumenta massivamente a Força temporariamente.";
+  descricao = "Sacrifica Vida (20 ou 6% da Vida máx.) para ampliar brutalmente sua Força por alguns turnos.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "EPICA";
-  custoVida = 25;
-  classeExclusiva = "Berserker";
+  custoVida = 20;
+  custoVidaPct = 0.06;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Duração: 1 ➔ 2 turnos";
-    if (this.nivel === 2) return "Bônus STR: +10 ➔ +20 | Redução Dano: +15%";
+    if (this.nivel === 1) return "Bônus FOR: +8 ➔ +14 | Duração: 2t ➔ 3t";
+    if (this.nivel === 2) return "Bônus FOR: +14 ➔ +20 | Reduz dano sofrido em 15%";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
-    if (jogador.life <= this.custoVida) {
-      console.log(chalk.red(`Vida insuficiente para ativar Fúria Berserker!`));
+  usar(jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    const custo = custoVidaDe(this, jogador);
+    if (jogador.life <= custo) {
+      pushCombatLog(`! Vida insuficiente para ativar Fúria Berserker (requer >${custo} HP).`);
       return false;
     }
-    jogador.life -= this.custoVida;
-    
-    const duracao = this.nivel === 1 ? 1 : 2;
-    const bonusStr = this.nivel === 3 ? 20 : 10;
-    const reducao = this.nivel === 3 ? 0.85 : 1.0;
+    jogador.life -= custo;
 
-    jogador.activeBuffs.push({
+    const duracao = this.nivel === 1 ? 2 : 3;
+    const bonusStr = this.nivel === 1 ? 8 : this.nivel === 2 ? 14 : 20;
+    const multDanoSofrido = this.nivel === 3 ? 0.85 : 1.0;
+
+    jogador.adicionarBuff({
       name: "Fúria Berserker",
       duration: duracao,
-      apply: (p) => { p.strength += bonusStr; p.danoSofridoMultiplier *= reducao; },
-      remove: (p) => { p.strength -= bonusStr; p.danoSofridoMultiplier /= reducao; }
+      apply: (p) => {
+        p.strength += bonusStr;
+        p.danoSofridoMultiplier *= multDanoSofrido;
+      },
+      remove: (p) => {
+        p.strength -= bonusStr;
+        p.danoSofridoMultiplier /= multDanoSofrido;
+      },
     });
 
-    console.log(chalk.bgRed.white.bold(`\n🔥 FÚRIA BERSERKER ATIVADA! Força aumentada em +${bonusStr} por ${duracao} turno(s)!`));
+    pushCombatLog(`> 🔥 FÚRIA BERSERKER (-${custo} HP): +${bonusStr} FOR por ${duracao} turnos!`);
     return true;
   }
 }
 
-// =====================================================================
-// NOVAS HABILIDADES
-// =====================================================================
-
 export class RaioNegro implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Raio Negro";
-  descricao = "Usa 10 de vida. Dano extremo — escala com Sorte e Inteligência.";
+  descricao = "Sacrifica Vida (12 ou 3% da Vida máx.) para disparar energia profana — escala com INT e Sorte. A base cresce +10% por nível do herói.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "EPICA";
-  custoVida = 10;
+  custoVida = 12;
+  custoVidaPct = 0.03;
+  alvoUnico = true;
   classeExclusiva = "Necromante";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Base: 25 ➔ 35 | Roubo de Vida: 10% ➔ 20%";
-    if (this.nivel === 2) return "Dano Base: 35 ➔ 50 | Roubo de Vida: 20% ➔ 30% | Aplica Sangrando (3 turnos)";
+    if (this.nivel === 1) return "Dano Base: 25 ➔ 35 | Escala INT: 15% ➔ 20% | Roubo de Vida: 15% ➔ 25%";
+    if (this.nivel === 2) return "Dano Base: 35 ➔ 50 | Escala INT: 20% ➔ 25% | Roubo de Vida: 25% ➔ 35% | Aplica Sangrando (3t)";
     return "Nível Máximo";
   }
 
   usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
-    if (jogador.life <= this.custoVida) {
-      console.log(chalk.red(`Você tem pouca vida para usar essa habilidade!`));
+    const custo = custoVidaDe(this, jogador);
+    if (jogador.life <= custo) {
+      pushCombatLog(`! Vida insuficiente para Raio Negro (requer >${custo} HP).`);
       return false;
     }
-    jogador.life -= this.custoVida;
-    
-    const danoBase = this.nivel === 1 ? 25 : this.nivel === 2 ? 35 : 50;
-    const lifestealExtra = this.nivel === 1 ? 0.10 : this.nivel === 2 ? 0.20 : 0.30;
-    
-    const bonusLck = calcBonusAtributo(jogador.luck, 0.15);
-    const bonusInt = calcBonusAtributo(jogador.intelligence, 0.15);
-    
-    const danoTotal = jogador.calcularDanoSkill(danoBase + bonusLck + bonusInt);
-
-    console.log(chalk.bgMagenta.white.bold(`🌑 Você dispara um RAIO NEGRO pagando ${this.custoVida} de Vida! (Bônus INT/SOR: +${bonusInt + bonusLck})`));
     const inimigo = inimigos[alvoAtual];
-    inimigo.life -= danoTotal;
-    
-    const curaLifesteal = Math.floor(danoTotal * lifestealExtra);
-    jogador.life = Math.min(jogador.maxLife, jogador.life + curaLifesteal);
-    const lifestealPassiva = jogador.aplicarRouboDeVida(danoTotal);
+    if (!inimigo) return false;
 
-    let msg = `O ${inimigo.name} foi atingido pelo Raio Negro recebendo ${danoTotal} de dano!`;
-    if (curaLifesteal > 0 || lifestealPassiva > 0) msg += ` (Curou ${curaLifesteal + lifestealPassiva} de vida)`;
-    console.log(chalk.magentaBright(msg));
+    jogador.life -= custo;
+
+    const danoBase = Math.floor((this.nivel === 1 ? 25 : this.nivel === 2 ? 35 : 50) * escalaMagiaPorNivel(jogador));
+    const lifestealExtra = this.nivel === 1 ? 0.15 : this.nivel === 2 ? 0.25 : 0.35;
+
+    const bonusLck = calcBonusAtributo(jogador.luck, 0.15);
+    const bonusInt = calcBonusAtributo(jogador.intelligence, this.nivel === 1 ? 0.15 : this.nivel === 2 ? 0.20 : 0.25);
+    const danoBruto = jogador.calcularDanoSkill(danoBase + bonusLck + bonusInt);
+    const danoCausado = inimigo.receberDano(danoBruto);
+
+    let curaLifesteal = Math.floor(danoCausado * lifestealExtra);
+    const multClima = multiplicadorCuraClima(jogador, jogador.emCombate);
+    if (multClima !== 1.0 && curaLifesteal > 0) {
+      curaLifesteal = Math.max(1, Math.floor(curaLifesteal * multClima));
+    }
+    jogador.life = Math.min(jogador.maxLife, jogador.life + curaLifesteal);
+    const lifestealPassiva = jogador.aplicarRouboDeVida(danoCausado);
+    const totalCura = curaLifesteal + lifestealPassiva;
+
+    pushCombatLog(`> 🌑 RAIO NEGRO em ${inimigo.name}: ${danoCausado} de dano${totalCura > 0 ? ` (+${totalCura} HP)` : ""}!`);
 
     if (this.nivel === 3 && inimigo.life > 0) {
-      inimigo.adicionarCondicao({ nome: "Sangrando", duracao: 3, danoPorTurno: Math.floor(danoTotal * 0.2) });
+      const tickBleed = Math.max(4, Math.floor(danoCausado * 0.2));
+      inimigo.adicionarCondicao({ nome: "Sangrando", duracao: 3, danoOpcional: tickBleed });
+      pushCombatLog(`* 🩸 ${inimigo.name} está Sangrando (${tickBleed}/t por 3t)!`);
     }
 
     return true;
@@ -367,34 +448,38 @@ export class RaioNegro implements Habilidade {
 export class Velocidade implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Velocidade";
-  descricao = "Usa 15 de Energia. Aumenta muito sua Destreza por 1 turno.";
+  descricao = "Aumenta sua Destreza e amplia a janela de acerto do Parry.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "COMUM";
   custoEnergia = 15;
 
   getUpgradeDescricao(): string {
     if (this.nivel === 1) return "Bônus DES: +5 ➔ +10";
-    if (this.nivel === 2) return "Duração: 1 ➔ 2 turnos | Bônus DES: +10 ➔ +15";
+    if (this.nivel === 2) return "Duração: 2t ➔ 3t | Bônus DES: +10 ➔ +15";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Energia insuficiente! (Necessário: ${this.custoEnergia})`));
+      pushCombatLog(`! Energia insuficiente para Velocidade (${this.custoEnergia} EP).`);
       return false;
     }
     jogador.energy -= this.custoEnergia;
-    
-    const bonus = this.nivel === 1 ? 5 : this.nivel === 2 ? 10 : 15;
-    const duracao = this.nivel === 3 ? 2 : 1;
 
-    jogador.activeBuffs.push({
+    const bonus = this.nivel === 1 ? 5 : this.nivel === 2 ? 10 : 15;
+    const duracao = this.nivel === 3 ? 3 : 2;
+
+    jogador.adicionarBuff({
       name: "Velocidade",
       duration: duracao,
-      apply: (p) => { p.dexterity += bonus; },
-      remove: (p) => { p.dexterity -= bonus; }
+      apply: (p) => {
+        p.dexterity += bonus;
+      },
+      remove: (p) => {
+        p.dexterity -= bonus;
+      },
     });
-    console.log(chalk.bgCyan.white.bold(`\n💨 Você se move mais rápido! (+ ${bonus} Destreza por ${duracao} turno(s))`));
+    pushCombatLog(`> 💨 VELOCIDADE: +${bonus} DES e janela de Parry ampliada (${duracao}t)!`);
     return true;
   }
 }
@@ -402,106 +487,108 @@ export class Velocidade implements Habilidade {
 export class CortesFan implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Cortes em Leque";
-  descricao = "Usa 25 de Energia. Acerta o alvo principal e inimigos adjacentes.";
+  descricao = "Golpeia o alvo escolhido e atinge os inimigos adjacentes — escala com DES.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "RARA";
   custoEnergia = 25;
+  alvoUnico = true;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano: Arma x0.6 ➔ Arma x0.8 | Bônus DES: 10% ➔ 15%";
-    if (this.nivel === 2) return "Dano: Arma x0.8 ➔ Arma x1.0 | Bônus DES: 15% ➔ 20% | Aplica Sangrando (1 turno)";
+    if (this.nivel === 1) return "Dano: Arma x0.7 ➔ Arma x0.9 | Escala DES: 10% ➔ 15%";
+    if (this.nivel === 2) return "Dano: Arma x0.9 ➔ Arma x1.1 | Escala DES: 15% ➔ 20% | Sangrando (2t)";
     return "Nível Máximo";
   }
 
   usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
     if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Você não tem Energia suficiente! (Necessário: ${this.custoEnergia})`));
+      pushCombatLog(`! Energia insuficiente para Cortes em Leque (${this.custoEnergia} EP).`);
       return false;
     }
     jogador.energy -= this.custoEnergia;
-    
-    const multArma = this.nivel === 1 ? 0.6 : this.nivel === 2 ? 0.8 : 1.0;
+
+    const multArma = this.nivel === 1 ? 0.7 : this.nivel === 2 ? 0.9 : 1.1;
     const multDes = this.nivel === 1 ? 0.10 : this.nivel === 2 ? 0.15 : 0.20;
 
     const danoBase = jogador.danoComArma() * multArma;
     const bonusDes = calcBonusAtributo(jogador.dexterity, multDes);
     const danoTotal = jogador.calcularDanoSkill(Math.floor(danoBase + bonusDes));
 
-    console.log(chalk.cyanBright(`\n⚔️ Você gira sua arma realizando Cortes em Leque! (Bônus DES: +${bonusDes})`));
-    
-    // Alvo principal
-    this.aplicarDanoFan(jogador, inimigos[alvoAtual], danoTotal);
-    // Adjacente esquerdo
-    if (alvoAtual - 1 >= 0) this.aplicarDanoFan(jogador, inimigos[alvoAtual - 1], Math.floor(danoTotal * 0.7));
-    // Adjacente direito
-    if (alvoAtual + 1 < inimigos.length) this.aplicarDanoFan(jogador, inimigos[alvoAtual + 1], Math.floor(danoTotal * 0.7));
+    pushCombatLog(`> ⚔️ CORTES EM LEQUE! (-${this.custoEnergia} EP)`);
+
+    if (inimigos[alvoAtual]) this.aplicarDanoFan(jogador, inimigos[alvoAtual]!, danoTotal);
+    if (alvoAtual - 1 >= 0 && inimigos[alvoAtual - 1]) {
+      this.aplicarDanoFan(jogador, inimigos[alvoAtual - 1]!, Math.floor(danoTotal * 0.75));
+    }
+    if (alvoAtual + 1 < inimigos.length && inimigos[alvoAtual + 1]) {
+      this.aplicarDanoFan(jogador, inimigos[alvoAtual + 1]!, Math.floor(danoTotal * 0.75));
+    }
 
     return true;
   }
 
-  private aplicarDanoFan(jogador: mainCharacter, inimigo: enemy, dano: number) {
+  private aplicarDanoFan(jogador: mainCharacter, inimigo: enemy, dano: number): void {
     if (inimigo.life <= 0) return;
-    inimigo.life -= dano;
-    const ls = jogador.aplicarRouboDeVida(dano);
-    let msg = `${inimigo.name} sofre ${dano} de dano de corte.`;
-    if (ls > 0) msg += ` (+ ${ls} HP)`;
-    console.log(chalk.gray(msg));
+    const causado = inimigo.receberDano(dano);
+    const ls = jogador.aplicarRouboDeVida(causado);
+    let msg = `* ${inimigo.name} sofreu ${causado} de corte.`;
+    if (ls > 0) msg += ` (+${ls} HP)`;
+    pushCombatLog(msg);
 
     if (this.nivel === 3 && inimigo.life > 0) {
-      inimigo.adicionarCondicao({ nome: "Sangrando", duracao: 1, danoPorTurno: Math.floor(dano * 0.25) });
+      const bleed = Math.max(3, Math.floor(causado * 0.25));
+      inimigo.adicionarCondicao({ nome: "Sangrando", duracao: 2, danoOpcional: bleed });
     }
   }
 }
 
-
 export class FuriaDescontrolada implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Fúria Descontrolada";
-  descricao = "Usa 20 de Vida. Concede um buff brutal, mas pune no próximo combate.";
+  descricao = "Sacrifica Vida (20 ou 12% da Vida máx.): Crítico garantido e dano extra neste combate, mas exaure no próximo.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "LENDARIA";
   custoVida = 20;
+  custoVidaPct = 0.12;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Bônus: +15 ➔ +25 | Redução de Dano Sofrido: 0% ➔ 15%";
-    if (this.nivel === 2) return "Dano Bônus: +25 ➔ +40 | Redução de Dano: 15% ➔ 30% | Vampirismo: 15%";
+    if (this.nivel === 1) return "Dano Fixo: +15 ➔ +25 | Mitigação: 0% ➔ 15%";
+    if (this.nivel === 2) return "Dano Fixo: +25 ➔ +40 | Mitigação: 15% ➔ 30% | +15% Roubo de Vida";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
-    if (jogador.life <= this.custoVida) {
-      console.log(chalk.red(`Você tem pouca vida para ativar a fúria!`));
+  usar(jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    const custo = custoVidaDe(this, jogador);
+    if (jogador.life <= custo) {
+      pushCombatLog(`! Vida insuficiente para Fúria Descontrolada (requer >${custo} HP).`);
       return false;
     }
-    const jaAtiva = jogador.activeBuffs.find(b => b.name === this.nome);
-    if (jaAtiva) {
-      console.log(chalk.red(`A Fúria Descontrolada já está ativa!`));
+    if (jogador.activeBuffs.some((b) => b.name === this.nome)) {
+      pushCombatLog(`! Fúria Descontrolada já está ativa neste combate.`);
       return false;
     }
 
-    jogador.life -= this.custoVida;
-    
+    jogador.life -= custo;
+
     const bonusFixo = this.nivel === 1 ? 15 : this.nivel === 2 ? 25 : 40;
-    const danoSofridoMult = this.nivel === 1 ? 1.0 : this.nivel === 2 ? 0.85 : 0.70; // Redução de 15% e 30%
+    const danoSofridoMult = this.nivel === 1 ? 1.0 : this.nivel === 2 ? 0.85 : 0.70;
     const lifesteal = this.nivel === 3 ? 0.15 : 0;
 
-    jogador.activeBuffs.push({
+    jogador.adicionarBuff({
       name: this.nome,
-      duration: 999, // Dura até o fim da batalha
-      apply: (p) => { 
-        p.bonusDanoFixo += bonusFixo; 
+      duration: 999,
+      apply: (p) => {
+        p.bonusDanoFixo += bonusFixo;
         p.danoSofridoMultiplier *= danoSofridoMult;
         p.lifesteal += lifesteal;
       },
-      remove: (p) => { 
-        p.bonusDanoFixo -= bonusFixo; 
+      remove: (p) => {
+        p.bonusDanoFixo -= bonusFixo;
         p.danoSofridoMultiplier /= danoSofridoMult;
         p.lifesteal -= lifesteal;
-      }
+      },
     });
 
-    console.log(chalk.bgRed.white.bold(`\n🤬 FÚRIA DESCONTROLADA ATIVADA! Dano Bônus +${bonusFixo}, sofrendo menos dano!`));
-    console.log(chalk.gray(`Você sacrificou ${this.custoVida} de Vida.`));
+    pushCombatLog(`> 🤬 FÚRIA DESCONTROLADA! Crítico garantido e +${bonusFixo} Dano até o fim da luta!`);
     return true;
   }
 }
@@ -509,35 +596,45 @@ export class FuriaDescontrolada implements Habilidade {
 export class CancaoEnlouquecedora implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Canção Enlouquecedora";
-  descricao = "Usa 25 de Mana. Confunde todos os inimigos.";
+  descricao = "Melodia caótica que faz os inimigos se golpearem e pode atordoá-los (50% por inimigo) — escala com INT e SOR.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "EPICA";
   custoMana = 25;
   classeExclusiva = "Bardo";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Duração Confusão: 1 ➔ 2 turnos";
-    if (this.nivel === 2) return "Duração: 2 ➔ 3 turnos | Aplica Fraqueza";
+    if (this.nivel === 1) return "Dano da Confusão +25% | Chance de Atordoar: 50% ➔ 60% | Aplica Vulnerável (2t)";
+    if (this.nivel === 2) return "Atordoado: 1t ➔ 2t | Chance de Atordoar: 60% ➔ 70% | Dano da Confusão +50%";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
+      pushCombatLog(`! Mana insuficiente para Canção Enlouquecedora (${this.custoMana} MP).`);
       return false;
     }
     jogador.mana -= this.custoMana;
 
-    const duracao = this.nivel === 1 ? 1 : this.nivel === 2 ? 2 : 3;
+    const escalaNivel = this.nivel === 1 ? 0.75 : this.nivel === 2 ? 1.0 : 1.25;
+    const multAtributos = (1 + jogador.luck * 0.02 + jogador.intelligence * 0.02) * escalaNivel;
+    const duracaoStun = this.nivel === 3 ? 2 : 1;
 
-    console.log(chalk.bgMagenta.white.bold(`\n🎶 CANÇÃO ENLOUQUECEDORA! Melodias caóticas ecoam pela sala!`));
+    pushCombatLog(`> 🎶 CANÇÃO ENLOUQUECEDORA ecoa pela sala!`);
+    const vivos = inimigos.filter((i) => i.life > 0);
+    for (let i = 0; i < vivos.length; i++) {
+      const atacante = vivos[i]!;
+      const vitima = vivos.length > 1 ? vivos[(i + 1) % vivos.length]! : atacante;
+      const danoBruto = jogador.calcularDanoSkill(Math.max(5, Math.floor(atacante.attackPower * multAtributos)));
+      const causado = vitima.receberDano(danoBruto);
+      pushCombatLog(`* ${atacante.name} golpeia ${vitima.name} em delírio (${causado} dano)!`);
+    }
 
-    for (let ini of inimigos) {
+    const chanceStun = this.nivel === 1 ? 0.5 : this.nivel === 2 ? 0.6 : 0.7;
+    for (const ini of inimigos) {
       if (ini.life > 0) {
-        ini.adicionarCondicao({ nome: "Atordoado", duracao: duracao });
-        console.log(chalk.magenta(`${ini.name} está atordoado pela música!`));
-        if (this.nivel === 3) {
-          ini.adicionarCondicao({ nome: "Vulnerável", duracao: duracao });
+        if (Math.random() < chanceStun) ini.adicionarCondicao({ nome: "Atordoado", duracao: duracaoStun });
+        if (this.nivel >= 2) {
+          ini.adicionarCondicao({ nome: "Vulnerável", duracao: 2 });
         }
       }
     }
@@ -548,166 +645,120 @@ export class CancaoEnlouquecedora implements Habilidade {
 export class Evasivo implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Evasivo";
-  descricao = "Usa 20 de Energia. Reduz todo o dano sofrido por 1 turno.";
-  tipo = "ATIVA" as const;
+  descricao = "Passiva: mesmo falhando o Parry, concede chance de esquivar do ataque (escala com DES).";
+  tipo = "PASSIVA" as const;
   raridade: Raridade = "RARA";
-  custoEnergia = 20;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Redução de Dano: 50% ➔ 65%";
-    if (this.nivel === 2) return "Redução de Dano: 65% ➔ 80% | Duração: 1 ➔ 2 turnos";
+    if (this.nivel === 1) return "Base Esquiva: 5% ➔ 10% | Teto: 35% ➔ 45%";
+    if (this.nivel === 2) return "Base Esquiva: 10% ➔ 15% | Teto: 45% ➔ 55% | +15 EP ao esquivar";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
-    if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Energia insuficiente! (Necessário: ${this.custoEnergia})`));
-      return false;
-    }
-    jogador.energy -= this.custoEnergia;
-    
-    const reducao = this.nivel === 1 ? 0.50 : this.nivel === 2 ? 0.35 : 0.20;
-    const duracao = this.nivel === 3 ? 2 : 1;
-
-    jogador.activeBuffs.push({
-      name: "Evasivo",
-      duration: duracao,
-      apply: (p) => { p.danoSofridoMultiplier *= reducao; },
-      remove: (p) => { p.danoSofridoMultiplier /= reducao; }
-    });
-    console.log(chalk.bgMagenta.white.bold(`\n🌀 Você se concentra em desviar! (Dano reduzido em ${Math.round((1-reducao)*100)}% por ${duracao} turno(s))`));
-    return true;
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    return false;
   }
 }
 
 export class EncantoDoBardo implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Encanto do Bardo";
-  descricao = "Usa 20 de Mana. Diminui o ataque de todos os inimigos.";
-  tipo = "ATIVA" as const;
-  raridade: Raridade = "RARA";
-  custoMana = 20;
+  descricao = "Passiva Exclusiva (Bardo): chance por turno de fazer um inimigo trair os aliados e amplifica todas as curas recebidas.";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "LENDARIA";
   classeExclusiva = "Bardo";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Duração: 2 ➔ 3 turnos";
-    if (this.nivel === 2) return "Redução Dano Inimigo: -20% ➔ -35%";
+    if (this.nivel === 1) return "Chance Encanto: 5% ➔ 10% | Bônus de Cura: 1.25x ➔ 1.40x";
+    if (this.nivel === 2) return "Chance Encanto: 10% ➔ 15% (1.3x Dano) | Bônus de Cura: 1.40x ➔ 1.60x";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
-    if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
-      return false;
-    }
-    jogador.mana -= this.custoMana;
-
-    const duracao = this.nivel === 1 ? 2 : 3;
-    const reducao = this.nivel === 3 ? 0.65 : 0.8; 
-    
-    // We don't have direct access to reduce enemy attack via buff system easily,
-    // so we'll use a hack by reducing player damage taken temporarily or adding a condition
-    // For simplicity, we add "Fraqueza" which doesn't natively reduce damage right now, 
-    // so we will simulate it by buffing player defense.
-    jogador.activeBuffs.push({
-      name: "Encanto Protetor",
-      duration: duracao,
-      apply: (p) => { p.danoSofridoMultiplier *= reducao; },
-      remove: (p) => { p.danoSofridoMultiplier /= reducao; }
-    });
-
-    console.log(chalk.bgCyan.white.bold(`\n🎵 Sua canção acalma a fúria inimiga! (Dano sofrido reduzido em ${Math.round((1-reducao)*100)}% por ${duracao} turnos)`));
-    return true;
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    return false;
   }
 }
 
 export class DominioDaMorte implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Domínio da Morte";
-  descricao = "Usa 40 de Mana. Dano massivo no inimigo. Se matar, ganha Vida.";
-  tipo = "ATIVA" as const;
+  descricao = "Passiva Exclusiva (Necromante): dano ampliado contra mortos-vivos e chance de erguer inimigos abatidos como espectros aliados.";
+  tipo = "PASSIVA" as const;
   raridade: Raridade = "LENDARIA";
-  custoMana = 40;
   classeExclusiva = "Necromante";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Base: 40 ➔ 60 | Bônus INT: 20% ➔ 30%";
-    if (this.nivel === 2) return "Dano Base: 60 ➔ 80 | Bônus INT: 30% ➔ 40% | Cura na Kill: 100% ➔ 150%";
+    if (this.nivel === 1) return "Vs Mortos-Vivos: 1.5x ➔ 1.75x | Reviver: 20% ➔ 30% (75% HP)";
+    if (this.nivel === 2) return "Vs Mortos-Vivos: 1.75x ➔ 2.0x | Reviver: 30% ➔ 40% (100% HP, +25% ATQ)";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
-    if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
-      return false;
-    }
-    jogador.mana -= this.custoMana;
-    const inimigo = inimigos[alvoAtual];
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    return false;
+  }
+}
 
-    const danoBase = this.nivel === 1 ? 40 : this.nivel === 2 ? 60 : 80;
-    const multInt = this.nivel === 1 ? 0.20 : this.nivel === 2 ? 0.30 : 0.40;
-    const curaMult = this.nivel === 3 ? 1.5 : 1.0;
+export class VelocidadeSuperior implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Velocidade Superior";
+  descricao = "Passiva Exclusiva (Keth): ao abater um inimigo, chance de agir novamente imediatamente (escala com DES).";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "UNICA";
+  classeExclusiva = "Keth";
 
-    const bonusInt = calcBonusAtributo(jogador.intelligence, multInt);
-    const danoTotal = jogador.calcularDanoSkill(danoBase + bonusInt);
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Chance Base: 5% ➔ 10% | Teto: 35% ➔ 45%";
+    if (this.nivel === 2) return "Chance Base: 10% ➔ 15% | Teto: 45% ➔ 55% | +15 EP ao ativar";
+    return "Nível Máximo";
+  }
 
-    console.log(chalk.bgMagenta.white.bold(`\n☠️ DOMÍNIO DA MORTE em ${inimigo.name}! (Bônus INT: +${bonusInt})`));
-    inimigo.life -= danoTotal;
-    const ls = jogador.aplicarRouboDeVida(danoTotal);
-
-    let msg = `${inimigo.name} sofre ${danoTotal} de dano necrótico!`;
-    if (ls > 0) msg += ` (Roubou ${ls} HP)`;
-    console.log(chalk.magentaBright(msg));
-
-    if (inimigo.life <= 0) {
-      const cura = Math.floor(danoTotal * curaMult);
-      jogador.life = Math.min(jogador.maxLife, jogador.life + cura);
-      console.log(chalk.greenBright(`A morte de ${inimigo.name} lhe concedeu ${cura} de Vida!`));
-    }
-
-    return true;
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    return false;
   }
 }
 
 export class MataGigantes implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Mata-Gigantes";
-  descricao = "Dano massivo contra inimigos com Vida Máxima alta. Escala com DES.";
+  descricao = "Golpe preciso que arranca porcentagem da Vida Máxima do alvo — escala com DES.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "EPICA";
-  custoEnergia = 40;
+  custoEnergia = 35;
+  alvoUnico = true;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano MaxHP: 15% ➔ 20% | Bônus DES: 12% ➔ 18%";
-    if (this.nivel === 2) return "Dano MaxHP: 20% ➔ 30% | Aplica Vulnerável (3 turnos)";
+    if (this.nivel === 1) return "Dano MaxHP: 18% ➔ 22% | Escala DES: 12% ➔ 18%";
+    if (this.nivel === 2) return "Dano MaxHP: 22% ➔ 28% | Aplica Vulnerável (3t)";
     return "Nível Máximo";
   }
 
   usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
     if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Energia insuficiente! (Necessário: ${this.custoEnergia})`));
+      pushCombatLog(`! Energia insuficiente para Mata-Gigantes (${this.custoEnergia} EP).`);
       return false;
     }
-    jogador.energy -= this.custoEnergia;
     const inimigo = inimigos[alvoAtual];
+    if (!inimigo) return false;
 
-    const percHp = this.nivel === 1 ? 0.15 : this.nivel === 2 ? 0.20 : 0.30;
+    jogador.energy -= this.custoEnergia;
+
+    const percHp = this.nivel === 1 ? 0.18 : this.nivel === 2 ? 0.22 : 0.28;
     const multDes = this.nivel === 1 ? 0.12 : this.nivel === 2 ? 0.18 : 0.25;
 
-    const danoBase = inimigo.maxLife * percHp;
+    // Em Bosses, limita a fatia pura de MaxHP para manter o combate justo, somando o escalonamento
+    const tetoHp = inimigo.isBoss ? 350 * this.nivel : 9999;
+    const danoHp = Math.min(tetoHp, Math.floor(inimigo.maxLife * percHp));
     const bonusDes = calcBonusAtributo(jogador.dexterity, multDes);
-    const danoTotal = jogador.calcularDanoSkill(Math.floor(danoBase + bonusDes));
+    const danoBruto = jogador.calcularDanoSkill(danoHp + bonusDes);
+    const causado = inimigo.receberDano(danoBruto);
+    const ls = jogador.aplicarRouboDeVida(causado);
 
-    console.log(chalk.bgYellow.black.bold(`\n🗡️ MATA-GIGANTES! (Bônus DES: +${bonusDes})`));
-    inimigo.life -= danoTotal;
-    const ls = jogador.aplicarRouboDeVida(danoTotal);
-
-    let msg = `O ataque dilacerou ${danoTotal} de vida do ${inimigo.name}!`;
-    if (ls > 0) msg += ` (Roubou ${ls} HP)`;
-    console.log(chalk.yellowBright(msg));
+    pushCombatLog(`> 🗡️ MATA-GIGANTES em ${inimigo.name}: ${causado} de dano${ls > 0 ? ` (+${ls} HP)` : ""}!`);
+    if (inimigo.life > 0) registrarContrajogoSoberano(inimigo, "MATA_GIGANTES");
 
     if (this.nivel === 3 && inimigo.life > 0) {
       inimigo.adicionarCondicao({ nome: "Vulnerável", duracao: 3 });
+      pushCombatLog(`* 💔 ${inimigo.name} ficou Vulnerável (3t)!`);
     }
 
     return true;
@@ -717,113 +768,70 @@ export class MataGigantes implements Habilidade {
 export class SorteDePrincipiante implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Sorte de Principiante";
-  descricao = "Sua inexperiência te ajuda. Aumenta a Sorte e dá chance de turno extra.";
+  descricao = "Passiva: concede +1/+3/+5 de Sorte fixa e chance de ganhar um turno extra (+0,8% por SOR, até 25%).";
   tipo = "PASSIVA" as const;
   raridade: Raridade = "COMUM";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Sorte Bônus: +1 ➔ +3";
-    if (this.nivel === 2) return "Sorte Bônus: +3 ➔ +5";
+    if (this.nivel === 1) return "Sorte Fixa: +1 ➔ +3 | Chance Base Turno Extra: 4% ➔ 7%";
+    if (this.nivel === 2) return "Sorte Fixa: +3 ➔ +5 | Chance Base Turno Extra: 7% ➔ 10%";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean { return false; }
-
-  onTurn(jogador: mainCharacter, inimigos: enemy[]): void {
-    const bonusSorte = this.nivel === 1 ? 1 : this.nivel === 2 ? 3 : 5;
-    jogador.activeBuffs.push({
-      name: "Sorte de Principiante",
-      duration: 1,
-      apply: (p) => { p.luck += bonusSorte; },
-      remove: (p) => { p.luck -= bonusSorte; }
-    });
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    return false;
   }
 }
 
 export class RajadaMistica implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Rajada Mística";
-  descricao = "Dispara projéteis aleatórios. Escala com INT e SOR.";
+  descricao = "Dispara múltiplos projéteis arcanos e recupera Mana por alvo distinto — escala com INT e SOR. A base cresce +10% por nível do herói.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "RARA";
   custoMana = 15;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Acertos: 2-3 ➔ 3-4 | Dano Base: 12 ➔ 18";
-    if (this.nivel === 2) return "Acertos: 3-4 ➔ 4-6 | Bônus INT/SOR: +50%";
+    if (this.nivel === 1) return "Projéteis: 2 ➔ 3 | Dano Base: 10 ➔ 14";
+    if (this.nivel === 2) return "Dano Base: 14 ➔ 20 | Escala +50%";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
+      pushCombatLog(`! Mana insuficiente para Rajada Mística (${this.custoMana} MP).`);
       return false;
     }
     jogador.mana -= this.custoMana;
 
-    let minHits = this.nivel === 1 ? 2 : this.nivel === 2 ? 3 : 4;
-    let maxHits = this.nivel === 1 ? 3 : this.nivel === 2 ? 4 : 6;
-    const hits = Math.floor(Math.random() * (maxHits - minHits + 1)) + minHits;
-
-    const danoBaseHit = this.nivel === 1 ? 12 : this.nivel === 2 ? 18 : 25;
+    const hits = this.nivel === 1 ? 2 : 3;
+    const danoBaseHit = Math.floor((this.nivel === 1 ? 10 : this.nivel === 2 ? 14 : 20) * escalaMagiaPorNivel(jogador));
     const multStatus = this.nivel === 3 ? 0.15 : 0.10;
-    
+
     const bonusSorte = calcBonusAtributo(jogador.luck, multStatus);
     const bonusInt = calcBonusAtributo(jogador.intelligence, multStatus);
-    
     const danoPorHit = jogador.calcularDanoSkill(danoBaseHit + bonusSorte + bonusInt);
 
-    console.log(chalk.bgCyan.white.bold(`\n✨ Você conjura uma RAJADA MÍSTICA (${hits} projéteis)!`));
+    pushCombatLog(`> ✨ RAJADA MÍSTICA (${hits} projéteis)!`);
+    const atingidos = new Set<enemy>();
 
     for (let i = 0; i < hits; i++) {
-      const inimigosVivos = inimigos.filter(e => e.life > 0);
-      if (inimigosVivos.length === 0) break;
+      const vivos = inimigos.filter((e) => e.life > 0);
+      if (vivos.length === 0) break;
 
-      const alvoAleatorio = inimigosVivos[Math.floor(Math.random() * inimigosVivos.length)];
-      alvoAleatorio.life -= danoPorHit;
-      const ls = jogador.aplicarRouboDeVida(danoPorHit);
-      
-      let msg = `🎯 Projétil acerta ${alvoAleatorio.name} causando ${danoPorHit} de dano mágico.`;
-      if (ls > 0) msg += ` (+${ls} HP)`;
-      console.log(chalk.cyanBright(msg));
+      const alvoAleatorio = vivos[Math.floor(Math.random() * vivos.length)]!;
+      atingidos.add(alvoAleatorio);
+      const causado = alvoAleatorio.receberDano(danoPorHit);
+      const ls = jogador.aplicarRouboDeVida(causado);
+      pushCombatLog(`* 🎯 Projétil atingiu ${alvoAleatorio.name}: ${causado} dano${ls > 0 ? ` (+${ls} HP)` : ""}.`);
     }
 
-    return true;
-  }
-}
-
-export class VelocidadeSuperior implements Habilidade {
-  nivel: 1 | 2 | 3 = 1;
-  nome = "Velocidade Superior";
-  descricao = "Usa 25 de Energia. Aumenta massivamente sua Destreza.";
-  tipo = "ATIVA" as const;
-  raridade: Raridade = "RARA";
-  custoEnergia = 25;
-
-  getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Duração: 2 ➔ 3 turnos";
-    if (this.nivel === 2) return "Bônus DES: +10 ➔ +20 | Chance Evasão: +10%";
-    return "Nível Máximo";
-  }
-
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
-    if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Energia insuficiente! (Necessário: ${this.custoEnergia})`));
-      return false;
+    if (atingidos.size > 0) {
+      const manaRec = 5 * atingidos.size;
+      jogador.mana = Math.min(jogador.maxMana, jogador.mana + manaRec);
+      pushCombatLog(`* 💧 Recuperou +${manaRec} MP (${atingidos.size} alvo(s) distinto(s)).`);
     }
-    jogador.energy -= this.custoEnergia;
-    
-    const duracao = this.nivel === 1 ? 2 : 3;
-    const bonus = this.nivel === 3 ? 20 : 10;
-    const evasao = this.nivel === 3 ? 0.9 : 1.0;
 
-    jogador.activeBuffs.push({
-      name: "Velocidade Superior",
-      duration: duracao,
-      apply: (p) => { p.dexterity += bonus; p.danoSofridoMultiplier *= evasao; },
-      remove: (p) => { p.dexterity -= bonus; p.danoSofridoMultiplier /= evasao; }
-    });
-    console.log(chalk.bgCyan.white.bold(`\n☄️ VELOCIDADE SUPERIOR! (+ ${bonus} Destreza por ${duracao} turno(s))`));
     return true;
   }
 }
@@ -831,39 +839,54 @@ export class VelocidadeSuperior implements Habilidade {
 export class Relampago implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Relâmpago";
-  descricao = "Usa 25 de Mana. Dano alto. Escala com INT e Sorte.";
+  descricao = "Descarga elétrica de alto dano que pode ricochetear e paralisar — escala com INT e SOR. A base cresce +10% por nível do herói.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "EPICA";
   custoMana = 25;
+  alvoUnico = true;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Base: 25 ➔ 35 | Bônus INT: 20% ➔ 30%";
-    if (this.nivel === 2) return "Dano Base: 35 ➔ 45 | 30% chance de Paralisar (Pula o turno)";
+    if (this.nivel === 1) return "Dano Base: 25 ➔ 35 | 40% chance de encadear em 2º alvo";
+    if (this.nivel === 2) return "Dano Base: 35 ➔ 48 | Encadeia garantido + 40% chance de Paralisar (1t)";
     return "Nível Máximo";
   }
 
   usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
     if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
+      pushCombatLog(`! Mana insuficiente para Relâmpago (${this.custoMana} MP).`);
       return false;
     }
-    jogador.mana -= this.custoMana;
     const inimigo = inimigos[alvoAtual];
+    if (!inimigo) return false;
 
-    const danoBase = this.nivel === 1 ? 25 : this.nivel === 2 ? 35 : 45;
-    const multInt = this.nivel === 1 ? 0.20 : this.nivel === 2 ? 0.30 : 0.30;
-    
+    jogador.mana -= this.custoMana;
+
+    const danoBase = Math.floor((this.nivel === 1 ? 25 : this.nivel === 2 ? 35 : 48) * escalaMagiaPorNivel(jogador));
+    const multInt = this.nivel === 1 ? 0.20 : 0.30;
+
     const bonusInt = calcBonusAtributo(jogador.intelligence, multInt);
     const bonusSorte = calcBonusAtributo(jogador.luck, 0.10);
+    const danoBruto = jogador.calcularDanoSkill(danoBase + bonusInt + bonusSorte);
 
-    const danoTotal = jogador.calcularDanoSkill(danoBase + bonusInt + bonusSorte);
-    inimigo.life -= danoTotal;
+    const causado = inimigo.receberDano(danoBruto);
+    jogador.aplicarRouboDeVida(causado);
+    pushCombatLog(`> ⚡ RELÂMPAGO em ${inimigo.name}: ${causado} de dano!`);
 
-    console.log(chalk.bgCyan.white.bold(`\n⚡ Um RELÂMPAGO atinge ${inimigo.name} causando ${danoTotal} de dano! (Bônus INT/SOR: +${bonusInt + bonusSorte})`));
-    
-    if (this.nivel === 3 && inimigo.life > 0 && Math.random() <= 0.30) {
-      inimigo.adicionarCondicao({ nome: "Atordoado", duracao: 1 });
-      console.log(chalk.cyanBright(`O relâmpago paralisou ${inimigo.name}!`));
+    if (this.nivel === 3 && inimigo.life > 0 && Math.random() <= 0.40) {
+      inimigo.adicionarCondicao({ nome: "Paralisado", duracao: 1 });
+      pushCombatLog(`* ⚡ ${inimigo.name} ficou Paralisado!`);
+    }
+
+    const outrosVivos = inimigos.filter((ini, idx) => idx !== alvoAtual && ini.life > 0);
+    const chanceChain = this.nivel === 1 ? 0 : this.nivel === 2 ? 0.40 : 1.0;
+    if (outrosVivos.length > 0 && Math.random() < chanceChain) {
+      const segundo = outrosVivos[Math.floor(Math.random() * outrosVivos.length)]!;
+      const causadoChain = segundo.receberDano(Math.floor(danoBruto * 0.6));
+      jogador.aplicarRouboDeVida(causadoChain);
+      pushCombatLog(`* ⚡ Ricocheteou em ${segundo.name}: ${causadoChain} de dano!`);
+      if (this.nivel === 3 && segundo.life > 0 && Math.random() <= 0.40) {
+        segundo.adicionarCondicao({ nome: "Paralisado", duracao: 1 });
+      }
     }
 
     return true;
@@ -873,43 +896,47 @@ export class Relampago implements Habilidade {
 export class Nevasca implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Nevasca";
-  descricao = "Usa 30 de Mana. Dano em área em todos os inimigos. Escala com INT.";
+  descricao = "Causa dano glacial em área e mantém uma tempestade congelante ativa por 3 turnos. A base cresce +10% por nível do herói.";
   tipo = "ATIVA" as const;
-  raridade: Raridade = "EPICA";
+  raridade: Raridade = "LENDARIA";
   custoMana = 30;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Dano Base: 15 ➔ 20 | Bônus INT: 15% ➔ 20%";
-    if (this.nivel === 2) return "Dano Base: 20 ➔ 30 | Bônus INT: 20% ➔ 25% | Aplica Vulnerável em todos";
+    if (this.nivel === 1) return "Dano Base: 15 ➔ 22 | Escala INT: 15% ➔ 20%";
+    if (this.nivel === 2) return "Dano Base: 22 ➔ 32 | Aplica Vulnerável (2t) em todos";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.mana < this.custoMana) {
-      console.log(chalk.blue(`Mana insuficiente! (Necessário: ${this.custoMana})`));
+      pushCombatLog(`! Mana insuficiente para Nevasca (${this.custoMana} MP).`);
       return false;
     }
     jogador.mana -= this.custoMana;
 
-    const danoBase = this.nivel === 1 ? 15 : this.nivel === 2 ? 20 : 30;
+    const danoBase = Math.floor((this.nivel === 1 ? 15 : this.nivel === 2 ? 22 : 32) * escalaMagiaPorNivel(jogador));
     const multInt = this.nivel === 1 ? 0.15 : this.nivel === 2 ? 0.20 : 0.25;
-    
     const bonusInt = calcBonusAtributo(jogador.intelligence, multInt);
-    const danoTotal = jogador.calcularDanoSkill(danoBase + bonusInt);
+    const danoBruto = jogador.calcularDanoSkill(danoBase + bonusInt);
 
-    console.log(chalk.bgBlue.white.bold(`\n❄️ Uma NEVASCA atinge todos os inimigos! (Dano Mágico: ${danoTotal})`));
-
-    for (let ini of inimigos) {
+    pushCombatLog(`> ❄️ NEVASCA cobre o campo de batalha!`);
+    for (const ini of inimigos) {
       if (ini.life > 0) {
-        ini.life -= danoTotal;
-        let msg = `${ini.name} congela sofrendo ${danoTotal} de dano.`;
-        console.log(chalk.cyan(msg));
+        const causado = ini.receberDano(danoBruto);
+        jogador.aplicarRouboDeVida(causado);
+        pushCombatLog(`* ${ini.name} sofreu ${causado} de dano glacial.`);
+        if (ini.life > 0) registrarContrajogoSoberano(ini, "GELO");
         if (this.nivel === 3 && ini.life > 0) {
           ini.adicionarCondicao({ nome: "Vulnerável", duracao: 2 });
         }
       }
     }
-    
+
+    jogador.adicionarBuff({
+      name: "Nevasca",
+      duration: 3,
+    });
+
     return true;
   }
 }
@@ -917,42 +944,54 @@ export class Nevasca implements Habilidade {
 export class GritoDeGuerra implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Grito de Guerra";
-  descricao = "Usa 25 de Energia. Aumenta muito o ataque, reduz um pouco a defesa.";
+  descricao = "Aumenta todo o seu dano (arma e técnicas) por vários turnos, em troca de expor a guarda nos níveis iniciais.";
   tipo = "ATIVA" as const;
   raridade: Raridade = "RARA";
   custoEnergia = 25;
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Duração: 2 ➔ 3 turnos | Bônus Dano Fixo: 10 ➔ 15";
-    if (this.nivel === 2) return "Bônus Dano: 15 ➔ 25 | Redução de Defesa Removida";
+    if (this.nivel === 1) return "Bônus Dano: +25% ➔ +35%";
+    if (this.nivel === 2) return "Bônus Dano: +35% ➔ +50% | Duração: 3t ➔ 4t | Sem penalidade defensiva + chance de Amedrontar";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean {
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvoAtual: number): boolean {
     if (jogador.energy < this.custoEnergia) {
-      console.log(chalk.blue(`Energia insuficiente! (Necessário: ${this.custoEnergia})`));
+      pushCombatLog(`! Energia insuficiente para Grito de Guerra (${this.custoEnergia} EP).`);
       return false;
     }
     jogador.energy -= this.custoEnergia;
-    
-    const duracao = this.nivel === 1 ? 2 : 3;
-    const bonusDano = this.nivel === 1 ? 10 : this.nivel === 2 ? 15 : 25;
-    const penalidadeDefesa = this.nivel === 3 ? 1.0 : 1.25; // 25% mais dano sofrido no v1/v2
 
-    jogador.activeBuffs.push({
+    const duracao = this.nivel === 3 ? 4 : 3;
+    const multDano = this.nivel === 1 ? 1.25 : this.nivel === 2 ? 1.35 : 1.50;
+    const penalidadeDefesa = this.nivel === 3 ? 1.0 : 1.20;
+
+    jogador.adicionarBuff({
       name: "Grito de Guerra",
       duration: duracao,
-      apply: (p) => { 
-        p.bonusDanoFixo += bonusDano; 
-        p.danoSofridoMultiplier *= penalidadeDefesa; 
+      apply: (p) => {
+        p.multDanoArma *= multDano;
+        p.multDanoSkill *= multDano;
+        p.danoSofridoMultiplier *= penalidadeDefesa;
       },
-      remove: (p) => { 
-        p.bonusDanoFixo -= bonusDano; 
-        p.danoSofridoMultiplier /= penalidadeDefesa; 
-      }
+      remove: (p) => {
+        p.multDanoArma /= multDano;
+        p.multDanoSkill /= multDano;
+        p.danoSofridoMultiplier /= penalidadeDefesa;
+      },
     });
 
-    console.log(chalk.bgRed.white.bold(`\n🗣️ GRITO DE GUERRA! Você ganha +${bonusDano} de dano por ${duracao} turnos!`));
+    pushCombatLog(`> 🗣️ GRITO DE GUERRA: +${Math.round((multDano - 1) * 100)}% de dano por ${duracao} turnos!`);
+
+    if (this.nivel === 3) {
+      for (const ini of inimigos) {
+        if (ini.life > 0 && !ini.isBoss && Math.random() <= 0.35) {
+          ini.adicionarCondicao({ nome: "Amedrontado", duracao: 1 });
+          pushCombatLog(`* 😨 ${ini.name} recuou Amedrontado!`);
+        }
+      }
+    }
+
     return true;
   }
 }
@@ -960,99 +999,546 @@ export class GritoDeGuerra implements Habilidade {
 export class MestreDeArmas implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Mestre de Armas";
-  descricao = "Aumenta passivamente o dano fixo da sua arma.";
+  descricao = "Passiva: +2/+4/+6 de dano fixo em arma e técnicas, e +4%/+7%/+10% no dano da arma.";
   tipo = "PASSIVA" as const;
   raridade: Raridade = "COMUM";
-  
+
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Bônus Dano: +2 ➔ +4";
-    if (this.nivel === 2) return "Bônus Dano: +4 ➔ +7";
+    if (this.nivel === 1) return "Dano Fixo: +2 ➔ +4 | Dano da Arma: +4% ➔ +7%";
+    if (this.nivel === 2) return "Dano Fixo: +4 ➔ +6 | Dano da Arma: +7% ➔ +10%";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean { return false; }
-
-  onTurn(jogador: mainCharacter, inimigos: enemy[]): void {
-    const bonus = this.nivel === 1 ? 2 : this.nivel === 2 ? 4 : 7;
-    jogador.activeBuffs.push({
-      name: "Mestre de Armas",
-      duration: 1,
-      apply: (p) => { p.bonusDanoFixo += bonus; },
-      remove: (p) => { p.bonusDanoFixo -= bonus; }
-    });
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    return false;
   }
 }
 
 export class Regeneracao implements Habilidade {
   nivel: 1 | 2 | 3 = 1;
   nome = "Regeneração";
-  descricao = "Recupera Vida a cada turno de combate.";
+  descricao = "Passiva: restaura Vida a cada turno em combate (1,5%/2,5%/3,5% da Vida máx., mínimo 4/8/14).";
   tipo = "PASSIVA" as const;
   raridade: Raridade = "RARA";
 
   getUpgradeDescricao(): string {
-    if (this.nivel === 1) return "Cura: 2 ➔ 5 por turno";
-    if (this.nivel === 2) return "Cura: 5 ➔ 10 por turno";
+    if (this.nivel === 1) return "Cura por Turno: 1,5% ➔ 2,5% da Vida máx. (mín. 4 ➔ 8)";
+    if (this.nivel === 2) return "Cura por Turno: 2,5% ➔ 3,5% da Vida máx. (mín. 8 ➔ 14)";
     return "Nível Máximo";
   }
 
-  usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean { return false; }
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvoAtual: number): boolean {
+    return false;
+  }
 
-  onTurn(jogador: mainCharacter, inimigos: enemy[]): void {
-    const cura = this.nivel === 1 ? 2 : this.nivel === 2 ? 5 : 10;
-    jogador.life = Math.min(jogador.maxLife, jogador.life + cura);
-    console.log(chalk.green(`+ ${cura} HP (Regeneração)`));
+  onTurn(jogador: mainCharacter, _inimigos: enemy[]): void {
+    const pct = this.nivel === 1 ? 0.015 : this.nivel === 2 ? 0.025 : 0.035;
+    const minimo = this.nivel === 1 ? 4 : this.nivel === 2 ? 8 : 14;
+    const cura = Math.max(minimo, Math.floor(jogador.maxLife * pct));
+    const antes = jogador.life;
+    jogador.curar(cura);
+    const ganho = jogador.life - antes;
+    if (ganho > 0) {
+      pushCombatLog(`* 💚 [Regeneração] +${ganho} HP.`);
+    }
   }
 }
 
-export const TODAS_HABILIDADES: Habilidade[] = [
-  new GolpeForte(),
-  new BolaDeFogo(),
-  new DrenarVida(),
-  new FuriaBerserker(),
-  new PosturaDefensiva(),
-  new Cura(),
-  new RaioNegro(),
-  new Velocidade(),
-  new CortesFan(),
-  new FuriaDescontrolada(),
-  new CancaoEnlouquecedora(),
-  new Evasivo(),
-  new EncantoDoBardo(),
-  new DominioDaMorte(),
-  new MataGigantes(),
-  new SorteDePrincipiante(),
-  new RajadaMistica(),
-  new VelocidadeSuperior(),
-  new Relampago(),
-  new Nevasca(),
-  new GritoDeGuerra(),
-  new MestreDeArmas(),
-  new Regeneracao(),
-];
+// =====================================================================
+// HABILIDADES NOVAS (dez/2026) — calibradas em balanceamento.md
+// =====================================================================
 
-// 5. O ALGORITMO DE SORTEIO (GACHA)
-export function sortearTresHabilidades(nivel: number, habilidadesAprendidas: Habilidade[] = [], classeJogador: string = ""): Habilidade[] {
-  const nomesAprendidos = new Set(habilidadesAprendidas.map(h => h.nome));
+/** Rola crítico de técnica (×1.5); Fúria Descontrolada garante. */
+function rolarCriticoSkill(jogador: mainCharacter, dano: number): { dano: number; crit: boolean } {
+  const furia = jogador.activeBuffs.some((b) => b.name === "Fúria Descontrolada");
+  if (furia || Math.random() <= jogador.taxaCritica) return { dano: Math.floor(dano * 1.5), crit: true };
+  return { dano, crit: false };
+}
 
-  // Filtra do pool as habilidades que o jogador já aprendeu e remove exclusivas de outras classes
-  let pool = [...TODAS_HABILIDADES]
-    .filter(h => !nomesAprendidos.has(h.nome) && (!h.classeExclusiva || h.classeExclusiva === classeJogador))
+export class GolpeDuplo implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Golpe Duplo";
+  descricao = "Dois golpes rápidos no mesmo alvo; cada um pode ser crítico — escala com DES.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "COMUM";
+  custoEnergia = 15;
+  alvoUnico = true;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Dano por golpe: Arma x0.5 ➔ x0.6 | Escala DES: 4% ➔ 5%";
+    if (this.nivel === 2) return "Dano por golpe: Arma x0.6 ➔ x0.7 | Escala DES: 5% ➔ 6%";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], alvo: number): boolean {
+    if (jogador.energy < this.custoEnergia) {
+      pushCombatLog(`! Energia insuficiente para Golpe Duplo (${this.custoEnergia} EP).`);
+      return false;
+    }
+    const inimigo = inimigos[alvo];
+    if (!inimigo) return false;
+    jogador.energy -= this.custoEnergia;
+    const multArma = this.nivel === 1 ? 0.5 : this.nivel === 2 ? 0.6 : 0.7;
+    const multDes = this.nivel === 1 ? 0.04 : this.nivel === 2 ? 0.05 : 0.06;
+    const base = jogador.calcularDanoSkill(Math.floor(jogador.danoComArma() * multArma + calcBonusAtributo(jogador.dexterity, multDes)));
+    const partes: string[] = [];
+    for (let i = 0; i < 2 && inimigo.life > 0; i++) {
+      const { dano, crit } = rolarCriticoSkill(jogador, base);
+      const causado = inimigo.receberDano(dano);
+      jogador.aplicarRouboDeVida(causado);
+      partes.push(`${causado}${crit ? " CRÍTICO" : ""}`);
+      if (crit && inimigo.life > 0) iluminarInimigoNoBreu(inimigo, "Crítico");
+    }
+    pushCombatLog(`> ⚔️ GOLPE DUPLO em ${inimigo.name}: ${partes.join(" + ")} de dano!`);
+    return true;
+  }
+}
+
+export class SetaArcana implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Seta Arcana";
+  descricao = "Projétil arcano barato e certeiro — escala com INT. A base cresce +10% por nível do herói.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "COMUM";
+  custoMana = 10;
+  alvoUnico = true;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Dano Base: 20 ➔ 28 | Escala INT: 10% ➔ 13%";
+    if (this.nivel === 2) return "Dano Base: 28 ➔ 38 | Escala INT: 13% ➔ 16% | Devolve 5 MP ao abater";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], alvo: number): boolean {
+    if (jogador.mana < this.custoMana) {
+      pushCombatLog(`! Mana insuficiente para Seta Arcana (${this.custoMana} MP).`);
+      return false;
+    }
+    const inimigo = inimigos[alvo];
+    if (!inimigo) return false;
+    jogador.mana -= this.custoMana;
+    const base = Math.floor((this.nivel === 1 ? 20 : this.nivel === 2 ? 28 : 38) * escalaMagiaPorNivel(jogador));
+    const multInt = this.nivel === 1 ? 0.10 : this.nivel === 2 ? 0.13 : 0.16;
+    const causado = inimigo.receberDano(jogador.calcularDanoSkill(base + calcBonusAtributo(jogador.intelligence, multInt)));
+    jogador.aplicarRouboDeVida(causado);
+    let msg = `> 🔹 SETA ARCANA em ${inimigo.name}: ${causado} de dano!`;
+    if (this.nivel === 3 && inimigo.life <= 0) {
+      jogador.mana = Math.min(jogador.maxMana, jogador.mana + 5);
+      msg += " (+5 MP)";
+    }
+    pushCombatLog(msg);
+    return true;
+  }
+}
+
+export class LaminaEnvenenada implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Lâmina Envenenada";
+  descricao = "Corte com veneno que causa dano por vários turnos — escala com DES.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "RARA";
+  custoEnergia = 20;
+  alvoUnico = true;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Dano: Arma x0.6 ➔ x0.75 | Veneno: 20% ➔ 25% do golpe por turno";
+    if (this.nivel === 2) return "Dano: Arma x0.75 ➔ x0.9 | Veneno: 25% ➔ 30% por turno | Duração: 3t ➔ 4t";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], alvo: number): boolean {
+    if (jogador.energy < this.custoEnergia) {
+      pushCombatLog(`! Energia insuficiente para Lâmina Envenenada (${this.custoEnergia} EP).`);
+      return false;
+    }
+    const inimigo = inimigos[alvo];
+    if (!inimigo) return false;
+    jogador.energy -= this.custoEnergia;
+    const multArma = this.nivel === 1 ? 0.6 : this.nivel === 2 ? 0.75 : 0.9;
+    const multDes = this.nivel === 1 ? 0.10 : this.nivel === 2 ? 0.12 : 0.15;
+    const dano = jogador.calcularDanoSkill(Math.floor(jogador.danoComArma() * multArma + calcBonusAtributo(jogador.dexterity, multDes)));
+    const causado = inimigo.receberDano(dano);
+    jogador.aplicarRouboDeVida(causado);
+    pushCombatLog(`> 🗡️ LÂMINA ENVENENADA em ${inimigo.name}: ${causado} de dano!`);
+    if (inimigo.life > 0) {
+      const pct = this.nivel === 1 ? 0.20 : this.nivel === 2 ? 0.25 : 0.30;
+      const duracao = this.nivel === 3 ? 4 : 3;
+      inimigo.adicionarCondicao({ nome: "Envenenado", duracao, danoOpcional: Math.max(3, Math.floor(causado * pct)) });
+      pushCombatLog(`* 🤢 ${inimigo.name} foi envenenado (${duracao}t).`);
+    }
+    return true;
+  }
+}
+
+export class BarreiraArcana implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Barreira Arcana";
+  descricao = "Escudo de mana que reduz o dano recebido por vários turnos.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "RARA";
+  custoMana = 25;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Mitigação: 30% ➔ 40% | Duração: 2t ➔ 3t";
+    if (this.nivel === 2) return "Mitigação: 40% ➔ 50% | Cura 4% da Vida máx. por turno ativa";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, _inimigos: enemy[], _alvo: number): boolean {
+    if (jogador.mana < this.custoMana) {
+      pushCombatLog(`! Mana insuficiente para Barreira Arcana (${this.custoMana} MP).`);
+      return false;
+    }
+    jogador.mana -= this.custoMana;
+    const mult = this.nivel === 1 ? 0.70 : this.nivel === 2 ? 0.60 : 0.50;
+    const duracao = this.nivel === 1 ? 2 : 3;
+    const curaTurno = this.nivel === 3 ? 0.04 : 0;
+    jogador.adicionarBuff({
+      name: "Barreira Arcana",
+      duration: duracao,
+      apply: (p) => { p.danoSofridoMultiplier *= mult; },
+      remove: (p) => { p.danoSofridoMultiplier /= mult; },
+      ...(curaTurno > 0 ? { onTurn: (p: mainCharacter) => { p.curar(Math.floor(p.maxLife * curaTurno)); } } : {}),
+    });
+    pushCombatLog(`> 🔷 BARREIRA ARCANA: -${Math.round((1 - mult) * 100)}% de dano recebido por ${duracao} turnos.`);
+    return true;
+  }
+}
+
+export class Execucao implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Execução";
+  descricao = "Golpe brutal que causa dano dobrado em alvos feridos (abaixo de 35% da Vida) — escala com FOR.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "EPICA";
+  custoEnergia = 30;
+  alvoUnico = true;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Dano: Arma x1.0 ➔ x1.2 | Escala FOR: 12% ➔ 15%";
+    if (this.nivel === 2) return "Dano: Arma x1.2 ➔ x1.4 | Alvo ferido: 35% ➔ 40% da Vida e dano x2 ➔ x2.5";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], alvo: number): boolean {
+    if (jogador.energy < this.custoEnergia) {
+      pushCombatLog(`! Energia insuficiente para Execução (${this.custoEnergia} EP).`);
+      return false;
+    }
+    const inimigo = inimigos[alvo];
+    if (!inimigo) return false;
+    jogador.energy -= this.custoEnergia;
+    const multArma = this.nivel === 1 ? 1.0 : this.nivel === 2 ? 1.2 : 1.4;
+    const multStr = this.nivel === 1 ? 0.12 : this.nivel === 2 ? 0.15 : 0.18;
+    const limiar = this.nivel === 3 ? 0.40 : 0.35;
+    const multFerido = this.nivel === 3 ? 2.5 : 2.0;
+    const ferido = inimigo.life <= inimigo.maxLife * limiar;
+    let dano = jogador.calcularDanoSkill(Math.floor(jogador.danoComArma() * multArma + calcBonusAtributo(jogador.strength, multStr)));
+    if (ferido) dano = Math.floor(dano * multFerido);
+    const causado = inimigo.receberDano(dano);
+    jogador.aplicarRouboDeVida(causado);
+    let msg = `> 🪓 EXECUÇÃO${ferido ? " (alvo ferido!)" : ""} em ${inimigo.name}: ${causado} de dano!`;
+    if (inimigo.life <= 0) {
+      const devolve = Math.floor(this.custoEnergia / 2);
+      jogador.energy = Math.min(jogador.maxEnergy, jogador.energy + devolve);
+      msg += ` (+${devolve} EP)`;
+    }
+    pushCombatLog(msg);
+    return true;
+  }
+}
+
+export class MaldicaoAncestral implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Maldição Ancestral";
+  descricao = "Amaldiçoa todos os inimigos: ficam Vulneráveis (+25% de dano sofrido) e Envenenados — escala com INT. A base cresce +10% por nível do herói.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "EPICA";
+  custoMana = 25;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Veneno Base: 5 ➔ 7 | Vulnerável: 2t ➔ 3t";
+    if (this.nivel === 2) return "Veneno Base: 7 ➔ 9 | Escala INT: 6% ➔ 7%";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvo: number): boolean {
+    if (jogador.mana < this.custoMana) {
+      pushCombatLog(`! Mana insuficiente para Maldição Ancestral (${this.custoMana} MP).`);
+      return false;
+    }
+    jogador.mana -= this.custoMana;
+    const base = Math.floor((this.nivel === 1 ? 5 : this.nivel === 2 ? 7 : 9) * escalaMagiaPorNivel(jogador));
+    const multInt = this.nivel === 3 ? 0.07 : 0.06;
+    const tick = Math.max(3, jogador.calcularDanoSkill(base + calcBonusAtributo(jogador.intelligence, multInt)));
+    const durVuln = this.nivel === 1 ? 2 : 3;
+    pushCombatLog(`> 💀 MALDIÇÃO ANCESTRAL! (${tick} de veneno por turno, Vulnerável ${durVuln}t)`);
+    for (const ini of inimigos) {
+      if (ini.life <= 0) continue;
+      ini.adicionarCondicao({ nome: "Vulnerável", duracao: durVuln });
+      ini.adicionarCondicao({ nome: "Envenenado", duracao: 3, danoOpcional: tick });
+    }
+    return true;
+  }
+}
+
+export class LaminaFantasma implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Lâmina Fantasma";
+  descricao = "Você se multiplica e golpeia todos os inimigos; cada golpe pode ser crítico — escala com DES.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "LENDARIA";
+  custoEnergia = 40;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Dano: Arma x1.0 ➔ x1.2 | Escala DES: 12% ➔ 15%";
+    if (this.nivel === 2) return "Dano: Arma x1.2 ➔ x1.5 | Escala DES: 15% ➔ 20%";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvo: number): boolean {
+    if (jogador.energy < this.custoEnergia) {
+      pushCombatLog(`! Energia insuficiente para Lâmina Fantasma (${this.custoEnergia} EP).`);
+      return false;
+    }
+    jogador.energy -= this.custoEnergia;
+    const multArma = this.nivel === 1 ? 1.0 : this.nivel === 2 ? 1.2 : 1.5;
+    const multDes = this.nivel === 1 ? 0.12 : this.nivel === 2 ? 0.15 : 0.20;
+    const base = jogador.calcularDanoSkill(Math.floor(jogador.danoComArma() * multArma + calcBonusAtributo(jogador.dexterity, multDes)));
+    pushCombatLog(`> 👥 LÂMINA FANTASMA! (-${this.custoEnergia} EP)`);
+    for (const ini of inimigos) {
+      if (ini.life <= 0) continue;
+      const { dano, crit } = rolarCriticoSkill(jogador, base);
+      const causado = ini.receberDano(dano);
+      const ls = jogador.aplicarRouboDeVida(causado);
+      pushCombatLog(`* ${ini.name} sofreu ${causado}${crit ? " CRÍTICO" : ""} de dano${ls > 0 ? ` (+${ls} HP)` : ""}.`);
+      if (crit && ini.life > 0) iluminarInimigoNoBreu(ini, "Crítico");
+    }
+    return true;
+  }
+}
+
+export class Cometa implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Cometa";
+  descricao = "Invoca um cometa sobre o alvo; a explosão atinge os demais com 40% do dano — escala com INT e SOR. A base cresce +10% por nível do herói.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "LENDARIA";
+  custoMana = 45;
+  alvoUnico = true;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Dano Base: 50 ➔ 70 | Escala INT: 30% ➔ 35%";
+    if (this.nivel === 2) return "Dano Base: 70 ➔ 95 | Escala INT: 35% ➔ 40% | Queima o alvo (2t)";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], alvo: number): boolean {
+    if (jogador.mana < this.custoMana) {
+      pushCombatLog(`! Mana insuficiente para Cometa (${this.custoMana} MP).`);
+      return false;
+    }
+    const inimigo = inimigos[alvo];
+    if (!inimigo) return false;
+    jogador.mana -= this.custoMana;
+    const base = Math.floor((this.nivel === 1 ? 50 : this.nivel === 2 ? 70 : 95) * escalaMagiaPorNivel(jogador));
+    const multInt = this.nivel === 1 ? 0.30 : this.nivel === 2 ? 0.35 : 0.40;
+    const dano = jogador.calcularDanoSkill(base + calcBonusAtributo(jogador.intelligence, multInt) + calcBonusAtributo(jogador.luck, 0.10));
+    const causado = inimigo.receberDano(dano);
+    jogador.aplicarRouboDeVida(causado);
+    pushCombatLog(`> ☄️ COMETA em ${inimigo.name}: ${causado} de dano!`);
+    aquecerGeada(1, "Cometa");
+    if (inimigo.life > 0) {
+      registrarContrajogoSoberano(inimigo, "FOGO");
+      if (this.nivel === 3) inimigo.adicionarCondicao({ nome: "Queimando", duracao: 2, danoOpcional: Math.max(5, Math.floor(causado * 0.15)) });
+    }
+    for (const ini of inimigos) {
+      if (ini === inimigo || ini.life <= 0) continue;
+      const c = ini.receberDano(Math.floor(dano * 0.4));
+      pushCombatLog(`* 💥 Estilhaços atingem ${ini.name}: ${c} de dano.`);
+    }
+    return true;
+  }
+}
+
+export class RenascerDasCinzas implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Renascer das Cinzas";
+  descricao = "Passiva: uma vez por combate, ao receber um golpe fatal você resiste e recupera parte da Vida.";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "LENDARIA";
+  /** Reiniciado no começo de cada combate (Controller). */
+  usadoNoCombate = false;
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Vida ao renascer: 15% ➔ 25% da Vida máx.";
+    if (this.nivel === 2) return "Vida ao renascer: 25% ➔ 35% | Remove condições negativas";
+    return "Nível Máximo";
+  }
+
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvo: number): boolean {
+    return false;
+  }
+
+  /** Chamado quando a Vida chega a 0. Retorna true se o herói renasceu. */
+  tentarRenascer(jogador: mainCharacter): boolean {
+    if (this.usadoNoCombate || jogador.life > 0) return false;
+    this.usadoNoCombate = true;
+    const pct = this.nivel === 1 ? 0.15 : this.nivel === 2 ? 0.25 : 0.35;
+    jogador.life = Math.max(1, Math.floor(jogador.maxLife * pct));
+    if (this.nivel === 3) jogador.condicoes = [];
+    pushCombatLog(`* 🔥 [Renascer das Cinzas] Você se ergue das cinzas com ${jogador.life} HP!`);
+    return true;
+  }
+}
+
+export class JuizoFinal implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Juízo Final";
+  descricao = "Consome TODA a sua Mana e Energia (mínimo 40) e descarrega em todos os inimigos: dano = recursos gastos × multiplicador + dano da arma.";
+  tipo = "ATIVA" as const;
+  raridade: Raridade = "UNICA";
+  custoTexto = "Toda MP + EP";
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Multiplicador: x0.7 ➔ x0.85";
+    if (this.nivel === 2) return "Multiplicador: x0.85 ➔ x1.0 | Atordoa inimigos comuns sobreviventes (1t)";
+    return "Nível Máximo";
+  }
+
+  usar(jogador: mainCharacter, inimigos: enemy[], _alvo: number): boolean {
+    const gasto = Math.floor(Math.max(0, jogador.mana) + Math.max(0, jogador.energy));
+    if (gasto < 40) {
+      pushCombatLog(`! Juízo Final exige ao menos 40 de Mana + Energia (você tem ${gasto}).`);
+      return false;
+    }
+    jogador.mana = 0;
+    jogador.energy = 0;
+    const mult = this.nivel === 1 ? 0.7 : this.nivel === 2 ? 0.85 : 1.0;
+    const dano = jogador.calcularDanoSkill(Math.floor(gasto * mult) + jogador.danoComArma());
+    pushCombatLog(`> ⚖️ JUÍZO FINAL! (${gasto} de Mana + Energia consumidos)`);
+    for (const ini of inimigos) {
+      if (ini.life <= 0) continue;
+      const causado = ini.receberDano(dano);
+      jogador.aplicarRouboDeVida(causado);
+      pushCombatLog(`* ${ini.name} sofreu ${causado} de dano.`);
+      if (this.nivel === 3 && ini.life > 0 && !ini.isBoss) ini.adicionarCondicao({ nome: "Atordoado", duracao: 1 });
+    }
+    return true;
+  }
+}
+
+export class EcoPrimordial implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Eco Primordial";
+  descricao = "Passiva: ao usar uma habilidade ativa, chance de ela se repetir de graça logo em seguida.";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "UNICA";
+
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Chance de Eco: 20% ➔ 25%";
+    if (this.nivel === 2) return "Chance de Eco: 25% ➔ 30%";
+    return "Nível Máximo";
+  }
+
+  get chance(): number {
+    return this.nivel === 1 ? 0.20 : this.nivel === 2 ? 0.25 : 0.30;
+  }
+
+  usar(_jogador: mainCharacter, _inimigos: enemy[], _alvo: number): boolean {
+    return false;
+  }
+}
+
+/** Cria sempre novas instâncias v1 para evitar que upgrades vazem entre runs diferentes. */
+export function criarCatalogoHabilidades(): Habilidade[] {
+  return [
+    new GolpeForte(),
+    new BolaDeFogo(),
+    new DrenarVida(),
+    new FuriaBerserker(),
+    new PosturaDefensiva(),
+    new Cura(),
+    new RaioNegro(),
+    new Velocidade(),
+    new CortesFan(),
+    new FuriaDescontrolada(),
+    new CancaoEnlouquecedora(),
+    new Evasivo(),
+    new EncantoDoBardo(),
+    new DominioDaMorte(),
+    new MataGigantes(),
+    new SorteDePrincipiante(),
+    new RajadaMistica(),
+    new VelocidadeSuperior(),
+    new Relampago(),
+    new Nevasca(),
+    new GritoDeGuerra(),
+    new MestreDeArmas(),
+    new Regeneracao(),
+    new GolpeDuplo(),
+    new SetaArcana(),
+    new LaminaEnvenenada(),
+    new BarreiraArcana(),
+    new Execucao(),
+    new MaldicaoAncestral(),
+    new LaminaFantasma(),
+    new Cometa(),
+    new RenascerDasCinzas(),
+    new JuizoFinal(),
+    new EcoPrimordial(),
+  ];
+}
+
+export const TODAS_HABILIDADES: Habilidade[] = criarCatalogoHabilidades();
+
+// Sorteio ponderado por nível e Sorte, instanciando skills frescas (nível 1)
+export function sortearTresHabilidades(
+  nivel: number,
+  habilidadesAprendidas: Habilidade[] = [],
+  classeJogador: string = "",
+  luck: number = 0,
+): Habilidade[] {
+  const nomesAprendidos = new Set(habilidadesAprendidas.map((h) => h.nome));
+
+  // As 3 passivas exclusivas de classe já começam equipadas na respectiva classe e não entram no gacha
+  const passivasIniciaisDeClasse = new Set(["Encanto do Bardo", "Domínio da Morte", "Velocidade Superior"]);
+
+  const pool = criarCatalogoHabilidades()
+    .filter(
+      (h) =>
+        !nomesAprendidos.has(h.nome) &&
+        !passivasIniciaisDeClasse.has(h.nome) &&
+        (!h.classeExclusiva || h.classeExclusiva === classeJogador),
+    )
     .sort(() => Math.random() - 0.5);
 
+  const bonusSorte = Math.min(15, Math.max(0, luck) * 0.6);
   const opcoes: Habilidade[] = [];
+
   for (let i = 0; i < 3; i++) {
-    if (pool.length === 0) break; // Segurança caso o jogo tenha menos de 3 skills disponíveis
+    if (pool.length === 0) break;
     let raridadeAlvo: Raridade = "COMUM";
-    let chance = Math.random() * 100;
-    // A mágica da probabilidade por nível acontece aqui:
-    if (nivel >= 7 && chance <= 10) raridadeAlvo = "EPICA"
-    else if (nivel >= 3 && chance <= 30) raridadeAlvo = "RARA";
-    // Procura no pool se existe alguma skill da raridade sorteada
-    let indexAchado = pool.findIndex(h => h.raridade === raridadeAlvo);
-    // Se não achou (ex: faltou skill epica no jogo), pega a primeira comum disponível
+    const roll = Math.random() * 100;
+
+    if (nivel >= 15 && roll <= 1.5 + bonusSorte * 0.15) {
+      raridadeAlvo = "UNICA";
+    } else if (nivel >= 10 && roll <= 5 + bonusSorte * 0.4) {
+      raridadeAlvo = "LENDARIA";
+    } else if (nivel >= 5 && roll <= 18 + bonusSorte) {
+      raridadeAlvo = "EPICA";
+    } else if (nivel >= 2 && roll <= 40 + bonusSorte) {
+      raridadeAlvo = "RARA";
+    }
+
+    let indexAchado = pool.findIndex((h) => h.raridade === raridadeAlvo);
+    if (indexAchado === -1 && raridadeAlvo === "UNICA") indexAchado = pool.findIndex((h) => h.raridade === "LENDARIA");
+    if (indexAchado === -1 && (raridadeAlvo === "UNICA" || raridadeAlvo === "LENDARIA")) indexAchado = pool.findIndex((h) => h.raridade === "EPICA");
+    if (indexAchado === -1 && (raridadeAlvo === "UNICA" || raridadeAlvo === "LENDARIA" || raridadeAlvo === "EPICA")) {
+      indexAchado = pool.findIndex((h) => h.raridade === "RARA");
+    }
     if (indexAchado === -1) indexAchado = 0;
-    // Guarda a skill sorteada e tira ela do pool para não vir repetida!
+
     opcoes.push(pool[indexAchado]!);
     pool.splice(indexAchado, 1);
   }

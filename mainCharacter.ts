@@ -1,9 +1,12 @@
-import { Attack } from "./actions";
-import type { Habilidade, IAttack } from "./actions";
-import type { ActiveBuff, IWeapons, IArmadura, IAcessorio } from "./artefacts";
-import { listaArmas } from "./artefacts";
-import chalk from "chalk";
-import type { Condicao } from "./conditions";
+import { Attack } from "./actions.js";
+import type { Habilidade } from "./actions.js";
+import type { ActiveBuff, IWeapons, IArmadura, IAcessorio } from "./artefacts.js";
+import { listaArmas } from "./artefacts.js";
+import type { Condicao } from "./conditions.js";
+import type { enemy } from "./enemies.js";
+import { pushCombatLog } from "./combatLog.js";
+import { multiplicadorRefino } from "./smithing.js";
+import { multiplicadorCuraClima, multiplicadorQueimaduraJogadorClima } from "./climate.js";
 
 export class mainCharacter extends Attack {
   public life: number = 0;
@@ -18,11 +21,11 @@ export class mainCharacter extends Attack {
   public maxEnergy: number = 100;
   public mana: number = 100;
   public maxMana: number = 100;
-  public defense: number = 0; // Reduz o dano recebido em uma porcentagem
-  public dexterity: number = 0; // Aumenta a taxa de esquiva e a chance de acerto crítico
-  public luck: number = 0; // Aumenta a chance de encontrar itens raros e a chance de acerto crítico
-  public intelligence: number = 0; // Aumenta a quantidade de mana e a eficácia das habilidades mágicas
-  public strength: number = 0; // Aumenta o dano físico
+  public defense: number = 0; // Reduz o dano recebido logaritmicamente
+  public dexterity: number = 0; // Aumenta a chance de crítico e esquiva
+  public luck: number = 0; // Aumenta chance de crítico, raridade de baús, drops e skills
+  public intelligence: number = 0; // Aumenta mana máxima e poder mágico
+  public strength: number = 0; // Aumenta dano físico e energia máxima
   public bloqueando: boolean = false;
   public skills: Habilidade[] = [];
   public activeBuffs: ActiveBuff[] = [];
@@ -32,25 +35,36 @@ export class mainCharacter extends Attack {
   public equippedAccessories: IAcessorio[] = [];
   public classe: string = "";
   public pontosDeAtributo: number = 0;
+  /** Ganhos de máximos acumulados nos níveis ainda não confirmados na tela de level up. */
+  public ganhosNivel = { niveis: 0, vida: 0, energia: 0, mana: 0 };
   public pendingSkillUpgrades: number = 0;
   public gold: number = 0;
-  /** Flag interna usada pela passiva 'Bastião' da Armadura de Placas */
-  public _armorPassivaAtiva?: string;
-  /** Flag interna usada pela passiva 'Sangria' do Anel da Sangria */
-  public _accessoryPassivaAtiva?: string;
+  public _armorPassivaAtiva?: string | undefined;
+  public _accessoryPassivaAtiva?: string | undefined;
   public condicoes: Condicao[] = [];
 
-  // Taxa crítica deriva automaticamente da Destreza (2% por ponto de DEX) + bônus
   public lifesteal: number = 0;
   public bonusDanoFixo: number = 0;
   public multDanoArma: number = 1.0;
   public multDanoSkill: number = 1.0;
   public danoSofridoMultiplier: number = 1.0;
   public goldMultiplier: number = 1.0;
+  /** Refinamento (+1..+5) das armas, por nome — carregado do save no início da run. */
+  public refinosArmas: Record<string, number> = {};
+  /** Bônus de janela de Parry vindo de relíquias da run (somado ao bônus de buffs/condições). */
+  public bonusJanelaParry: number = 0;
   public bonusCritico: number = 0;
+  /** Verdadeiro enquanto o jogador está em combate ativo (usado pela penalidade térmica de cura). */
+  public emCombate: boolean = false;
 
+  private _appliedSkillLuck: number = 0;
+  private _appliedSkillFlatDmg: number = 0;
+  private _appliedSkillMultArma: number = 1;
+
+  // Taxa crítica combina Destreza (1.5% por ponto) + Sorte (0.75% por ponto) + bônus, com teto base de 75%
   get taxaCritica(): number {
-    return (this.dexterity * 0.02) + this.bonusCritico;
+    const base = this.dexterity * 0.015 + this.luck * 0.0075 + this.bonusCritico;
+    return Math.min(0.75, Math.max(0, base));
   }
 
   constructor(
@@ -75,7 +89,10 @@ export class mainCharacter extends Attack {
     this.mana = maxMana;
     this.maxMana = maxMana;
     this.defense = defense;
-    // Equipar a Espada Quebrada como arma inicial
+    this.dexterity = dexterity;
+    this.luck = luck;
+    this.intelligence = intelligence;
+    this.strength = strength;
     this.equippedWeapon = listaArmas["Espada Quebrada"]!;
     this.weaponInventory = [this.equippedWeapon];
   }
@@ -84,35 +101,79 @@ export class mainCharacter extends Attack {
     return this.life > 0;
   }
 
+  /** Sincroniza bônus fixos permanentes de habilidades passivas (Sorte de Principiante, Mestre de Armas). */
+  sincronizarPassivas(): void {
+    const sorteSkill = this.skills.find((s) => s.nome === "Sorte de Principiante");
+    const targetLuck = sorteSkill ? (sorteSkill.nivel === 1 ? 1 : sorteSkill.nivel === 2 ? 3 : 5) : 0;
+    if (targetLuck !== this._appliedSkillLuck) {
+      this.luck += targetLuck - this._appliedSkillLuck;
+      this._appliedSkillLuck = targetLuck;
+    }
+
+    const mestreSkill = this.skills.find((s) => s.nome === "Mestre de Armas");
+    const targetDmg = mestreSkill ? (mestreSkill.nivel === 1 ? 2 : mestreSkill.nivel === 2 ? 4 : 6) : 0;
+    if (targetDmg !== this._appliedSkillFlatDmg) {
+      this.bonusDanoFixo += targetDmg - this._appliedSkillFlatDmg;
+      this._appliedSkillFlatDmg = targetDmg;
+    }
+    const targetMult = mestreSkill ? (mestreSkill.nivel === 1 ? 1.04 : mestreSkill.nivel === 2 ? 1.07 : 1.10) : 1;
+    if (targetMult !== this._appliedSkillMultArma) {
+      this.multDanoArma = this.multDanoArma / this._appliedSkillMultArma * targetMult;
+      this._appliedSkillMultArma = targetMult;
+    }
+  }
+
   curar(quantidade: number): void {
     let curaFinal = quantidade;
-    const temEncanto = this.skills.some(s => s.nome === "Encanto do Bardo");
-    if (temEncanto) {
-      curaFinal = Math.floor(curaFinal * 1.25);
+    const encanto = this.skills.find((s) => s.nome === "Encanto do Bardo");
+    if (encanto) {
+      const mult = encanto.nivel === 1 ? 1.25 : encanto.nivel === 2 ? 1.40 : 1.60;
+      curaFinal = Math.floor(curaFinal * mult);
     }
-    
-    this.life += curaFinal;
-    if (this.life > this.maxLife) {
-      this.life = this.maxLife;
+    const multClima = multiplicadorCuraClima(this, this.emCombate);
+    if (multClima !== 1.0 && curaFinal > 0) {
+      curaFinal = Math.max(1, Math.floor(curaFinal * multClima));
     }
+
+    this.life = Math.min(this.maxLife, this.life + curaFinal);
   }
 
-  // Retorna o dano físico considerando a arma equipada e seu escalonamento
   danoComArma(): number {
-    return Math.floor((this.equippedWeapon.calcularDano(this) + this.bonusDanoFixo) * this.multDanoArma);
+    this.sincronizarPassivas();
+    const refino = multiplicadorRefino(this.refinosArmas[this.equippedWeapon.name] ?? 0);
+    return Math.max(1, Math.floor((this.equippedWeapon.calcularDano(this) + this.bonusDanoFixo) * this.multDanoArma * refino));
   }
 
-  // Aplica os bônus de pactos (Caniçal, Estudioso) para danos de Habilidades
   calcularDanoSkill(baseDamage: number): number {
-    return Math.floor((baseDamage + this.bonusDanoFixo) * this.multDanoSkill);
+    this.sincronizarPassivas();
+    return Math.max(1, Math.floor((baseDamage + this.bonusDanoFixo) * this.multDanoSkill));
   }
 
-  /**
-   * Equipa uma armadura: aplica bônus de vida/defesa e aciona a passiva.
-   * Remove a armadura anterior antes de aplicar a nova.
-   */
+  /** Adiciona ou renova um buff ativo garantindo a execução imediata de apply() e reversão limpa na expiração. */
+  adicionarBuff(buff: ActiveBuff): void {
+    const existenteIdx = this.activeBuffs.findIndex((b) => b.name === buff.name);
+    if (existenteIdx !== -1) {
+      const antigo = this.activeBuffs[existenteIdx]!;
+      antigo.remove?.(this);
+      antigo.onExpire?.(this);
+      this.activeBuffs.splice(existenteIdx, 1);
+    }
+    buff.apply?.(this);
+    this.activeBuffs.push(buff);
+  }
+
+  /** Remove e reverte todos os buffs temporários ao término de uma batalha para não vazar atributos entre salas. */
+  limparBuffsDeCombate(): void {
+    for (let i = this.activeBuffs.length - 1; i >= 0; i--) {
+      const buff = this.activeBuffs[i]!;
+      buff.remove?.(this);
+      buff.onExpire?.(this);
+    }
+    this.activeBuffs = [];
+    this.bloqueando = false;
+  }
+
   equiparArmadura(armadura: IArmadura): void {
-    // Remove bônus da armadura anterior, se existir
     if (this.equippedArmor) {
       this.maxLife -= this.equippedArmor.bonusVida;
       this.life = Math.min(this.life, this.maxLife);
@@ -126,28 +187,21 @@ export class mainCharacter extends Attack {
     armadura.passiva?.aplicar(this);
   }
 
-  /**
-   * Equipa um acessório, aplicando seus stats e passiva.
-   * Não limpa os acessórios anteriores. Use removerEquipamentos() antes de reequipar.
-   */
   equiparAcessorio(acessorio: IAcessorio): void {
     this.equippedAccessories.push(acessorio);
     const stats = acessorio.bonusStats;
     if (stats) {
-      this.strength    += stats.strength    ?? 0;
-      this.dexterity   += stats.dexterity   ?? 0;
-      this.intelligence+= stats.intelligence?? 0;
-      this.luck        += stats.luck        ?? 0;
-      this.defense     += stats.defense     ?? 0;
+      this.strength += stats.strength ?? 0;
+      this.dexterity += stats.dexterity ?? 0;
+      this.intelligence += stats.intelligence ?? 0;
+      this.luck += stats.luck ?? 0;
+      this.defense += stats.defense ?? 0;
     }
     acessorio.passiva?.aplicar(this);
   }
 
-  /**
-   * Remove todos os bônus de equipamento ao fim da run.
-   * Chamado no game over, fuga e vitória.
-   */
   removerEquipamentos(): void {
+    this.limparBuffsDeCombate();
     if (this.equippedArmor) {
       this.maxLife -= this.equippedArmor.bonusVida;
       this.defense -= this.equippedArmor.bonusDefesa;
@@ -157,11 +211,11 @@ export class mainCharacter extends Attack {
     for (const acc of this.equippedAccessories) {
       const stats = acc.bonusStats;
       if (stats) {
-        this.strength    -= stats.strength    ?? 0;
-        this.dexterity   -= stats.dexterity   ?? 0;
-        this.intelligence-= stats.intelligence?? 0;
-        this.luck        -= stats.luck        ?? 0;
-        this.defense     -= stats.defense     ?? 0;
+        this.strength -= stats.strength ?? 0;
+        this.dexterity -= stats.dexterity ?? 0;
+        this.intelligence -= stats.intelligence ?? 0;
+        this.luck -= stats.luck ?? 0;
+        this.defense -= stats.defense ?? 0;
       }
       acc.passiva?.remover(this);
     }
@@ -173,6 +227,10 @@ export class mainCharacter extends Attack {
     const lifestealPorcentagem = (this._accessoryPassivaAtiva === "Sangria" ? 0.10 : 0) + this.lifesteal;
     if (lifestealPorcentagem > 0) {
       cura = Math.floor(dano * lifestealPorcentagem);
+      const multClima = multiplicadorCuraClima(this, this.emCombate);
+      if (multClima !== 1.0 && cura > 0) {
+        cura = Math.max(1, Math.floor(cura * multClima));
+      }
       if (cura > 0) {
         this.life = Math.min(this.maxLife, this.life + cura);
       }
@@ -187,38 +245,28 @@ export class mainCharacter extends Attack {
       this.experienceToNextLevel = 80 * this.level * (this.level + 2);
 
       let defCalc = this.defense;
-      // Subtrai a defesa temporária das poções para não escalar vida máxima base
-      const armorBuffsCount = this.activeBuffs.filter(b => b.name === "Armadura Aumentada").length;
-      defCalc -= (armorBuffsCount * 10);
+      const armorBuffsCount = this.activeBuffs.filter((b) => b.name === "Armadura Aumentada").length;
+      defCalc -= armorBuffsCount * 10;
 
-      // Aumentos base de recursos por nível
-      this.maxLife += 25 + (this.level * 3) + Math.floor(defCalc * 2);
-      this.maxEnergy += 10 + (this.level * 2) * (this.strength / 5);
-      this.maxMana += 10 + (this.level * 2) * (this.intelligence / 5);
+      const ganhoVida = 25 + this.level * 3 + Math.floor(Math.max(0, defCalc) * 2);
+      const ganhoEnergia = Math.floor(10 + this.level * 2 * (this.strength / 5));
+      const ganhoMana = Math.floor(10 + this.level * 2 * (this.intelligence / 5));
+      this.maxLife += ganhoVida;
+      this.maxEnergy += ganhoEnergia;
+      this.maxMana += ganhoMana;
+      this.ganhosNivel.niveis += 1;
+      this.ganhosNivel.vida += ganhoVida;
+      this.ganhosNivel.energia += ganhoEnergia;
+      this.ganhosNivel.mana += ganhoMana;
 
-      // +1 ponto de atributo para o jogador alocar
       this.pontosDeAtributo += 1;
 
-      // Passiva Keth: +1 Destreza a cada 3 níveis
       if (this.classe === "Keth" && this.level % 3 === 0) {
         this.dexterity += 1;
       }
 
-      // Upgrade de habilidade a cada 4 níveis
       if (this.level % 4 === 0) {
         this.pendingSkillUpgrades += 1;
-      }
-
-      console.log(chalk.bgMagenta.white.bold(`\n LEVEL UP! `));
-      console.log(
-        chalk.magentaBright(
-          `Parabéns! ${this.name} subiu para o nível ${this.level}!`,
-        ),
-      );
-      console.log(chalk.green(`Vida máxima aumentada para ${this.maxLife}.`));
-      console.log(chalk.cyan(`Você ganhou 1 ponto de atributo para alocar!`));
-      if (this.level % 4 === 0) {
-        console.log(chalk.yellowBright(`🎉 Você ganhou 1 UPGRADE DE HABILIDADE!`));
       }
 
       return true;
@@ -227,30 +275,25 @@ export class mainCharacter extends Attack {
     return false;
   }
 
-  upgrades(): void {
-    console.log(chalk.bgCyan.white.bold(`\n UPGRADES DISPONÍVEIS! `));
-    console.log(chalk.cyanBright(`Escolha um upgrade para ${this.name}:`));
-  }
-
   processarBuffs(): void {
     for (let i = this.activeBuffs.length - 1; i >= 0; i--) {
-      const buff = this.activeBuffs[i];
-      if (buff!.onTurn) {
-        buff!.onTurn(this);
+      const buff = this.activeBuffs[i]!;
+      if (buff.onTurn) {
+        buff.onTurn(this);
       }
 
-      buff!.duration -= 1;
+      buff.duration -= 1;
 
-      if (buff!.duration <= 0) {
-        if (buff!.onExpire) {
-          buff!.onExpire(this);
-        }
+      if (buff.duration <= 0) {
+        buff.remove?.(this);
+        buff.onExpire?.(this);
         this.activeBuffs.splice(i, 1);
       }
     }
   }
 
-  processarPassivasDeEquipamento(inimigos: import("./enemies").enemy[]): void {
+  processarPassivasDeEquipamento(inimigos: enemy[]): void {
+    this.sincronizarPassivas();
     if (this.equippedArmor?.passiva?.onTurn) {
       this.equippedArmor.passiva.onTurn(this, inimigos);
     }
@@ -267,52 +310,51 @@ export class mainCharacter extends Attack {
   }
 
   adicionarCondicao(condicao: Condicao): void {
-    // Se for envenenado, verifica se já existe para adicionar stacks
-    if (condicao.nome === "Envenenado") {
-      const existe = this.condicoes.find(c => c.nome === "Envenenado");
-      if (existe) {
-        existe.duracao = Math.max(existe.duracao, condicao.duracao);
-        if (condicao.danoOpcional) existe.danoOpcional = condicao.danoOpcional;
-        // Não reseta stacks, mantém subindo a cada turno como o usuário pediu "passivamente"
-        return;
-      }
+    const danoTick = condicao.danoOpcional ?? condicao.danoPorTurno;
+    if (danoTick !== undefined) condicao.danoOpcional = danoTick;
+
+    const existe = this.condicoes.find((c) => c.nome === condicao.nome);
+    if (existe) {
+      existe.duracao = Math.max(existe.duracao, condicao.duracao);
+      if (condicao.danoOpcional) existe.danoOpcional = Math.max(existe.danoOpcional ?? 0, condicao.danoOpcional);
+      return;
     }
-    this.condicoes.push(condicao);
+    if (condicao.nome === "Envenenado" || condicao.nome === "Sangrando") {
+      condicao.stacks = condicao.stacks ?? 1;
+    }
+    this.condicoes.push({ ...condicao });
   }
 
   processarCondicoesInicioTurno(): void {
     for (let i = this.condicoes.length - 1; i >= 0; i--) {
       const c = this.condicoes[i]!;
-      
-      if (c.nome === "Queimando" && c.danoOpcional) {
-        this.life -= c.danoOpcional;
-        console.log(chalk.redBright(`🔥 Você sofreu ${c.danoOpcional} de dano de queimadura.`));
-        if (this.life <= 0) {
-          console.log(chalk.bgRed.white.bold(`Você sucumbiu às chamas.`));
-          // A morte será processada na view/controller principal
-        }
-      } else if (c.nome === "Envenenado" && c.danoOpcional) {
+      const dano = c.danoOpcional ?? c.danoPorTurno ?? 0;
+
+      if (c.nome === "Queimando" && dano > 0) {
+        const multBurn = multiplicadorQueimaduraJogadorClima(this);
+        const danoEfetivo = Math.max(1, Math.floor(dano * multBurn));
+        this.life -= danoEfetivo;
+        pushCombatLog(`! 🔥 Você sofreu ${danoEfetivo} de dano de queimadura.`);
+      } else if (c.nome === "Sangrando" && dano > 0) {
+        this.life -= dano;
+        pushCombatLog(`! 🩸 Você sofreu ${dano} de dano de sangramento.`);
+      } else if (c.nome === "Envenenado" && dano > 0) {
         if (this.life > 1) {
-          this.life = Math.max(1, this.life - c.danoOpcional);
-          console.log(chalk.greenBright(`☠️ Você sofreu ${c.danoOpcional} de dano de veneno.`));
+          this.life = Math.max(1, this.life - dano);
+          pushCombatLog(`! ☠️ Você sofreu ${dano} de dano de veneno.`);
         } else {
-          console.log(chalk.greenBright(`☠️ O veneno corrói você, mas você resiste com 1 de vida.`));
+          pushCombatLog(`! ☠️ O veneno corrói seu corpo, mas você resiste com 1 HP.`);
         }
-        if (c.stacks === undefined) c.stacks = 1;
-        else c.stacks += 1; // Aumenta 5% de erro a cada turno
+        c.stacks = (c.stacks ?? 1) + 1;
       }
 
-      c.duracao -= 1;
-      if (c.duracao <= 0) {
-        if (c.nome !== "Caído") { // Caído é removido ao usar a ação Levantar
-          console.log(chalk.cyan(`A condição ${c.nome} passou.`));
+      if (c.nome !== "Caído") {
+        c.duracao -= 1;
+        if (c.duracao <= 0) {
+          pushCombatLog(`* A condição [${c.nome}] em você dissipou-se.`);
+          this.condicoes.splice(i, 1);
         }
-        this.condicoes.splice(i, 1);
       }
     }
   }
 }
-
-// let Rainan = new mainCharacter("Rainan", 10, 20)
-
-// Rainan.attack()

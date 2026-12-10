@@ -67,10 +67,17 @@ export function playMusic(track: TrackName) {
   }
 }
 
+const sfxInstances = {
+  hover: new Audio(sfxFiles.hover),
+  parry: new Audio(sfxFiles.parry),
+  hit: new Audio(sfxFiles.hit)
+};
+
 export function playSfx(type: SfxName) {
   if (isMuted) return;
-  const sfx = new Audio(sfxFiles[type]);
+  const sfx = sfxInstances[type];
   sfx.volume = sfxVolume;
+  sfx.currentTime = 0;
   sfx.play().catch(() => {});
 }
 
