@@ -3,19 +3,20 @@ import { enemy, battleEnemies } from "./enemies.js";
 import { listaConsumiveis, listaArmas, listaArmaduras, listaAcessorios, abrirBau, bauDoAndar, listaBaus, atendeRequisito, textoRequisito, PENALIDADE_REQUISITO, type IWeapons, type IArmadura, type IAcessorio, type IConsumivel, type EquipmentPassive, type ScalingGrade } from "./artefacts.js";
 import { sortearTresHabilidades, calcBonusAtributo, categoriaDaHabilidade, custoVidaDe, escalaMagiaPorNivel, EcoPrimordial, RenascerDasCinzas,
    type Habilidade, type Raridade, type CategoriaHabilidade } from "./actions.js";
-import { getClassesDisponiveis, getClassesBloqueadas, aplicarClasse, type IClasse } from "./classes.js";
-import { lerSave, salvarSave, atualizarAndarMax, adicionarGold, gastarGold, adicionarArmaExtra, adicionarConsumivelExtra, removerConsumivelExtra, desbloquearFlag, adicionarDrop, lerDrops, salvarLoadout, lerLoadout, removerItemExtra, consumirDrops, adicionarArmaduraExtra, adicionarAcessorioExtra, temFlag, registrarChegadaAndar, registrarExpedicaoConcluida, registrarMonstroVisto, registrarItemVisto, lerRefinos, definirRefino, lerSkillsFavoritas, alternarSkillFavorita, registrarFimDeRun, lerAlvoDeCaca, definirAlvoDeCaca, alternarAlvoDeCaca, registrarExpedicaoVisitada, lerExpedicoesVisitadas, type SaveData } from "./saveData.js";
+import { getClassesDisponiveis, getClassesBloqueadas, aplicarClasse, listaClasses, type IClasse } from "./classes.js";
+import { lerSave, salvarSave, atualizarAndarMax, adicionarGold, gastarGold, adicionarArmaExtra, adicionarConsumivelExtra, removerConsumivelExtra, desbloquearFlag, adicionarDrop, lerDrops, salvarLoadout, lerLoadout, removerItemExtra, consumirDrops, adicionarArmaduraExtra, adicionarAcessorioExtra, temFlag, registrarChegadaAndar, registrarExpedicaoConcluida, registrarMonstroVisto, registrarItemVisto, lerRefinos, definirRefino, lerSkillsFavoritas, alternarSkillFavorita, registrarFimDeRun, lerAlvoDeCaca, definirAlvoDeCaca, alternarAlvoDeCaca, registrarExpedicaoVisitada, lerExpedicoesVisitadas, registrarChefeFinalDerrotado, dificuldadeMaxLiberada, maiorDificuldadeConcluida, lerDificuldadeEscolhida, salvarDificuldadeEscolhida, type SaveData } from "./saveData.js";
+import { temDesbravador, temCacadorDeChefes, temIntocavel, temMestreFerreiro, temEnciclopediaViva, TOTAL_EXPEDICOES, META_CHEFES_FINAIS, META_MONSTROS_DIARIO, BONUS_DANO_CHEFES, MULT_JANELA_INTOCAVEL, DESCONTO_REFINO, NIVEL_MAX_DESCONTO_REFINO, NIVEL_MESTRE_FERREIRO, FLAG_INTOCAVEL, FLAG_MESTRE_FERREIRO } from "./milestones.js";
 import { rolarDrops, tabelaDrops, ehEssenciaDeChefe, getDropsDaCriatura, getInfoMaterial } from "./drops.js";
 import { fatorPrecoAndar, RELIQUIAS_RUN, TEXTOS_PORTA_MERCADOR, TEXTOS_PORTA_MISTERIO, TIPOS_MISTERIO, sortear, type TipoMisterio } from "./dungeonEvents.js";
 import { MAX_REFINO, BONUS_POR_REFINO, custoRefino, selecionarMateriaisRefino, multiplicadorRefino, nomeComRefino } from "./smithing.js";
 import { initMusic, playMusic, playSfx, updateHeartbeat, setMusicVolume, setSfxVolume, musicVolume, sfxVolume } from "./music.js";
-import { showParryBar, setParryWindowBonus, parryStreak, FRACAO_DANO_PARCIAL, fecharOverlayDefesa, type ResultadoParry, type ModoParry } from "./parry.js";
+import { showParryBar, setParryWindowBonus, setMultJanelaDourada, parryStreak, FRACAO_DANO_PARCIAL, fecharOverlayDefesa, type ResultadoParry, type ModoParry } from "./parry.js";
 import { iniciarMinigameDefesa } from "./defenseMinigames.js";
 import { rolarIntencao, escolherAlvoCura, calcularDanoContraJogador, formatarTagIntencao, batidasDoGolpe, listarAmeacasDaCriatura, MULT_INTENCAO, MINIGAME_DA_INTENCAO, FRACAO_CURA, type TipoIntencao, type MinigameIntencao } from "./enemyIntents.js";
 import type { Condicao } from "./conditions.js";
 import { type Expedition, type RoomDescription, expeditions, getExpedicoesDesbloqueadas, getExpedicoesBloqueadas, sortearDescricaoSala, chaveGrupoMonstros } from "./expeditions.js";
 import { pushCombatLog, clearCombatLog, getCombatLogEntries } from "./combatLog.js";
-import { fatorVidaAndar, fatorAtaqueAndar, recompensaInimigo, andarEfetivoLoot, bauDaElite, bauDaSalaTesouro, raridadeArmaSolta, tetoLootExpedicao, bloqueioLoja, OURO_SEM_EVOLUCAO_POR_ANDAR } from "./balance.js";
+import { fatorVidaAndar, fatorAtaqueAndar, recompensaInimigo, andarEfetivoLoot, DIFICULDADES, DIFICULDADE_MAX, infoDificuldade, formatarMult, bauDaElite, bauDaSalaTesouro, raridadeArmaSolta, tetoLootExpedicao, bloqueioLoja, OURO_SEM_EVOLUCAO_POR_ANDAR } from "./balance.js";
 import {
   inicializarBossNoCombate,
   renderTagMecanicaBossHTML,
@@ -168,11 +169,51 @@ let aliadosAtuais: enemy[] = [];
 let andarAtual: number = 1;
 let multiplicadorDificuldade: number = 1; // 1 = Normal, >1 = Expedições (escala XP/Ouro por sala)
 let multiplicadorStatusInimigos: number = 1; // escala suave de ATK/HP dos inimigos (Expedition.escalaInimigos)
+/** Dificuldade da run atual: 0 Normal … 4 Calamidade (balance.ts → DIFICULDADES). */
+let dificuldadeAtiva: number = 0;
+const difAtiva = () => infoDificuldade(dificuldadeAtiva);
+/** Andar efetivo do loot: escala da expedição + bônus da dificuldade. */
+const andarLoot = () => andarEfetivoLoot(andarAtual, multiplicadorDificuldade) + difAtiva().bonusLoot;
+
+/** Prepara a expedição e a dificuldade escolhida no cartaz dela; depois chama iniciarNovaRun(). */
+function definirExpedicao(exp: Expedition): void {
+  expedicaoAtiva = exp;
+  multiplicadorDificuldade = exp.dificuldadeBase;
+  multiplicadorStatusInimigos = exp.escalaInimigos;
+  dificuldadeAtiva = lerDificuldadeEscolhida(exp.id, DIFICULDADE_MAX);
+}
 let salaAtual: number = 0;
 let logMensagem: string = "Bem-vindo ao RogueText!";
 let opcoesAcao: { texto: string, acao: () => void, descricao?: string }[] = [];
 let lojaAba: "comprar" | "vender" = "comprar";
 let ferreiroAba: "forjar" | "refinar" = "forjar";
+// Seleção atual nas telas do lobby (navegação por teclado/mouse)
+let expedicaoSelIdx = -1;
+let classeSelIdx = 0;
+let marcoSelIdx = -1;
+type AbaMochila = "armas" | "armaduras" | "acessorios" | "consumiveis" | "materiais";
+let mochilaAba: AbaMochila = "armas";
+let mochilaSelIdx = 0;
+let ferreiroReceitaIdx = 0;
+let ferreiroRefinoIdx = -1;
+// Posição de rolagem das listas do lobby, preservada entre renders
+const scrollsLobby: Record<string, number> = {};
+/** Restaura a rolagem anterior de uma lista sem animar e só então desliza até o item selecionado (se ele estiver fora da vista). */
+function manterScroll(lista: HTMLElement | null, chave: string, alvo: HTMLElement | null, eixo: "x" | "y"): void {
+  if (!lista) return;
+  lista.style.scrollBehavior = "auto";
+  if (eixo === "x") lista.scrollLeft = scrollsLobby[chave] ?? 0; else lista.scrollTop = scrollsLobby[chave] ?? 0;
+  lista.onscroll = () => { scrollsLobby[chave] = eixo === "x" ? lista.scrollLeft : lista.scrollTop; };
+  if (!alvo) return;
+  // A lista tem position:relative, então o offset do item já é relativo a ela
+  const ini = eixo === "x" ? alvo.offsetLeft : alvo.offsetTop;
+  const tam = eixo === "x" ? alvo.offsetWidth : alvo.offsetHeight;
+  const vis = eixo === "x" ? lista.clientWidth : lista.clientHeight;
+  const pos = eixo === "x" ? lista.scrollLeft : lista.scrollTop;
+  if (ini >= pos && ini + tam <= pos + vis) return;
+  const destino = Math.max(0, ini - vis / 2 + tam / 2);
+  requestAnimationFrame(() => lista.scrollTo({ [eixo === "x" ? "left" : "top"]: destino, behavior: "smooth" }));
+}
 type CategoriaLoja = "ARMAS" | "ARMADURAS" | "ACESSORIOS" | "CONSUMIVEIS";
 interface LinhaLoja {
   nome: string;
@@ -194,6 +235,7 @@ const ROTULO_RARIDADE: Record<string, string> = { COMUM: "Comum", RARA: "Rara", 
 let lojaCategoria: CategoriaLoja = "ARMAS";
 let lojaRaridade: Raridade | "TODAS" = "TODAS";
 let lojaSelIdx = 0;
+let vendaVoltarPara: GameState = "LOJA";
 let itemParaConfirmarVenda: { tipo: "arma" | "armadura" | "acessorio" | "consumivel"; nome: string; raridade: string; preco: number } | null = null;
 let raioNegroStack: number = 0; // Stack dinâmico de crit da passiva Raio Negro
 let furiaPenalidade: boolean = false;    // Próximo combate terá penalidade
@@ -217,6 +259,28 @@ const app = document.getElementById("game-container")!;
 
 let battleEventTimeout: any = null;
 let skillsPendenteDeEscolha: number = 0;
+// Marcos: rerrolagem das cartas (Enciclopédia Viva), carta inicial (Desbravador) e dano no chefe final (Intocável)
+let rerrolagensCartasRestantes = 0;
+let cartaInicialDesbravador = false;
+let danoNoChefeFinal = false;
+const marcosRecemAlcancados: string[] = [];
+
+function anunciarMarco(nome: string, recompensa: string): void {
+  pushCombatLog(`* 🏅 MARCO ALCANÇADO: ${nome}! ${recompensa}`);
+  marcosRecemAlcancados.push(nome);
+}
+
+/** O combate atual é contra o chefe final da expedição (sala 7 do último andar). */
+function emChefeFinal(): boolean {
+  return salaAtual === 7 && andarAtual >= expedicaoAtiva.andares;
+}
+
+/** Registra o monstro no Diário e anuncia o marco Enciclopédia Viva quando ele é alcançado. */
+function registrarMonstroNoDiario(nome: string): void {
+  const antes = temEnciclopediaViva(lerSave());
+  registrarMonstroVisto(nome);
+  if (!antes && temEnciclopediaViva(lerSave())) anunciarMarco("Enciclopédia Viva", "1 rerrolagem das cartas de habilidade por run, a partir da próxima run.");
+}
 let ultimoEventoSala: string = "";
 
 function iniciarExploracaoBase() {
@@ -263,7 +327,8 @@ function simularRunAte(andarDestino: number): { xp: number, gold: number } {
       goldTotal += Math.floor(((a * 5) + sala) * multiplicadorDificuldade);
     }
   }
-  return { xp: Math.floor(xpTotal), gold: Math.floor(goldTotal) };
+  const dif = difAtiva();
+  return { xp: Math.floor(xpTotal * dif.xp), gold: Math.floor(goldTotal * dif.ouro) };
 }
 
 let battleSummary = {
@@ -406,6 +471,41 @@ function getConditionBarColor(condicoes: { nome: string }[], defaultColor: strin
   return defaultColor;
 }
 
+interface MarcoInfo { nome: string; cond: string; rec: string; pct: number; prog: string; ok: boolean; dica: string }
+
+/** Lista de marcos com progresso (tela de Marcos e resumo do lobby). */
+function marcosDoJogo(save: SaveData): MarcoInfo[] {
+  const andar = save.andarMaxAlcancado;
+  const porAndar = (alvo: number, nome: string, rec: string, dica: string): MarcoInfo => ({
+    nome, cond: `Alcance o andar ${alvo} em qualquer expedição.`, rec, dica,
+    pct: Math.min(100, Math.round(andar / alvo * 100)), prog: andar >= alvo ? "Alcançado" : `Andar máximo: ${andar}/${alvo}`, ok: andar >= alvo,
+  });
+  const parry = (save.flags ?? []).includes("marco_10_parrys");
+  const melhorRefino = Math.max(0, ...Object.values(save.refinos ?? {}));
+  const porContagem = (nome: string, cond: string, rec: string, atual: number, meta: number, rotulo: string, ok: boolean, dica: string): MarcoInfo => ({
+    nome, cond, rec, dica, ok, pct: ok ? 100 : Math.min(100, Math.round(atual / meta * 100)),
+    prog: ok ? "Alcançado" : `${rotulo}: ${Math.min(atual, meta)}/${meta}`,
+  });
+  return [
+    porAndar(5, "Andar 5", "+1 espaço de acessório no loadout (2 espaços).", "Vale para todas as classes."),
+    porAndar(7, "Andar 7", "Libera o Espaço Seguro no loadout: o item Seguro não é perdido se você morrer antes do andar 7.", "Use o Espaço Seguro no seu item mais valioso."),
+    porAndar(10, "Andar 10", "Libera o 3º espaço de acessório no loadout (3 espaços).", "Vale para todas as classes."),
+    { nome: "Mestre do Parry", cond: "Faça 10 parrys seguidos sem errar.", rec: "+3 de Destreza permanente em qualquer classe.",
+      pct: parry ? 100 : 0, prog: parry ? "Alcançado" : "Ainda não", ok: parry, dica: "Inimigos comuns dos primeiros andares são os melhores para treinar." },
+    porContagem("Desbravador", `Conclua as ${TOTAL_EXPEDICOES} expedições.`, "Toda run começa com a escolha de 1 carta de habilidade.",
+      new Set(save.expedicoesConcluidas ?? []).size, TOTAL_EXPEDICOES, "Expedições concluídas", temDesbravador(save), "A carta aparece logo depois de escolher a classe."),
+    porContagem("Caçador de Chefes", `Derrote ${META_CHEFES_FINAIS} chefes finais (andar 10).`, `+${Math.round(BONUS_DANO_CHEFES * 100)}% de dano contra chefes.`,
+      save.chefesFinaisDerrotados ?? 0, META_CHEFES_FINAIS, "Chefes finais derrotados", temCacadorDeChefes(save), "Vale para o chefe de todos os andares, não só o final."),
+    { nome: "Intocável", cond: "Derrote um chefe final sem sofrer dano de golpes ou condições.", rec: `A janela dourada da defesa ativa fica ${Math.round((MULT_JANELA_INTOCAVEL - 1) * 100)}% maior.`,
+      pct: temIntocavel(save) ? 100 : 0, prog: temIntocavel(save) ? "Alcançado" : "Ainda não", ok: temIntocavel(save), dica: "Custos de vida das suas habilidades não contam como dano." },
+    { nome: "Mestre Ferreiro", cond: `Refine uma arma até +${NIVEL_MESTRE_FERREIRO}.`, rec: `Refinos até +${NIVEL_MAX_DESCONTO_REFINO} custam ${Math.round(DESCONTO_REFINO * 100)}% menos Ouro e materiais.`,
+      pct: temMestreFerreiro(save) ? 100 : Math.round(melhorRefino / NIVEL_MESTRE_FERREIRO * 100), prog: temMestreFerreiro(save) ? "Alcançado" : `Melhor refino: +${melhorRefino}/+${NIVEL_MESTRE_FERREIRO}`,
+      ok: temMestreFerreiro(save), dica: "O marco fica mesmo se a arma for perdida depois." },
+    porContagem("Enciclopédia Viva", `Registre ${META_MONSTROS_DIARIO} monstros no Diário.`, "1 rerrolagem das cartas de habilidade por run (no level up).",
+      (save.monstrosVistos ?? []).length, META_MONSTROS_DIARIO, "Monstros no Diário", temEnciclopediaViva(save), "Expedições diferentes têm monstros diferentes."),
+  ];
+}
+
 function render() {
   const app = document.getElementById("app")!;
   if (triggerScreenShake) {
@@ -492,92 +592,127 @@ function render() {
   if (estadoAtual === "EXPEDICOES") {
     const save = lerSave();
     const concluidas = save.expedicoesConcluidas || [];
-    const desbloqueadas = getExpedicoesDesbloqueadas(concluidas);
-    const bloqueadas = getExpedicoesBloqueadas(concluidas);
+    const recordes = save.andarMaxPorExpedicao ?? {};
+    const livres = new Set(getExpedicoesDesbloqueadas(concluidas).map(e => e.id));
+    const todas = Object.values(expeditions);
+    const ROMANOS = ["I", "II", "III", "IV", "V", "VI"];
+    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única" };
+    // Seleção padrão: a primeira liberada e ainda não concluída
+    if (expedicaoSelIdx < 0 || expedicaoSelIdx >= todas.length || !livres.has(todas[expedicaoSelIdx]!.id)) {
+      const alvo = todas.findIndex(e => livres.has(e.id) && !concluidas.includes(e.id));
+      expedicaoSelIdx = alvo >= 0 ? alvo : 0;
+    }
 
-    let html = `<h2>🗺️ Expedições</h2>
-      <div style="display:flex; flex-direction:column; gap:14px; margin-bottom: 20px;">`;
-
-    // Cards de expedições desbloqueadas
-    desbloqueadas.forEach(exp => {
-      const jaConcluiu = concluidas.includes(exp.id);
-      const badgeConcluida = jaConcluiu ? `<span style="color:#69db7c; font-size:0.8rem; margin-left:8px;">✅ Concluída</span>` : '';
-      const dificuldadeStars = '⭐'.repeat(Math.min(exp.dificuldadeBase, 5));
-
-      html += `
-        <div class="expedition-card" id="btn-exp-${exp.id}" style="
-          border: 2px solid ${exp.corTema};
-          border-radius: 8px;
-          padding: 14px;
-          cursor: pointer;
-          background: linear-gradient(135deg, rgba(0,0,0,0.85), rgba(0,0,0,0.6));
-          transition: all 0.2s ease;
-          position: relative;
-          overflow: hidden;
-        ">
-          <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
-            <span style="font-size:1.6rem;">${exp.icone}</span>
-            <h3 style="margin:0; color:${exp.corTema}; font-size:1.1rem;">${exp.nome}</h3>
-            ${badgeConcluida}
+    const cartazes = todas.map((exp, i) => {
+      const livre = livres.has(exp.id);
+      const feita = concluidas.includes(exp.id);
+      const sel = i === expedicaoSelIdx;
+      const andarMax = feita ? exp.andares : Math.min(exp.andares, recordes[exp.id] ?? 0);
+      const torre = Array.from({ length: exp.andares }, (_, n) => {
+        const cheio = n < andarMax;
+        const chefe = n + 1 === exp.andares;
+        return `<span class="exc-andar${chefe ? " chefe" : ""}" style="${cheio ? `background:${exp.corTema};` : ""}" title="Andar ${n + 1}${chefe ? " · chefe final" : ""}"></span>`;
+      }).join("");
+      const chefeFinal = livre ? (exp.bossesPorAndar[exp.andares] ?? []).join(" / ") || "—" : "???";
+      const teto = tetoLootExpedicao(exp.id).maxima;
+      const difMax = livre ? dificuldadeMaxLiberada(save, exp.id, DIFICULDADE_MAX) : 0;
+      const difSel = livre ? lerDificuldadeEscolhida(exp.id, DIFICULDADE_MAX) : 0;
+      const dif = infoDificuldade(difSel);
+      const difFeita = maiorDificuldadeConcluida(save, exp.id);
+      const pips = DIFICULDADES.map((d, n) => `<span class="exc-dif-pip${n <= difMax ? "" : " bloq"}" style="${n <= difSel ? `background:${d.cor};border-color:${d.cor};` : n <= difMax ? `border-color:${d.cor};` : ""}" title="${d.nome}${n > difMax ? " · bloqueada" : ""}"></span>`).join("");
+      const proxBloq = difSel === difMax && difMax < DIFICULDADE_MAX ? infoDificuldade(difMax + 1) : undefined;
+      const seletorDif = !livre ? "" : `
+              <div class="exc-dif" style="--cd:${dif.cor};">
+                <div class="exc-dif-linha">
+                  <button class="exc-dif-seta" data-dif-exp="${i}" data-dif-passo="-1" ${difSel <= 0 ? "disabled" : ""} aria-label="Dificuldade mais fácil">◀</button>
+                  <span class="exc-dif-nome">${dif.nome}</span>
+                  <button class="exc-dif-seta" data-dif-exp="${i}" data-dif-passo="1" ${difSel >= difMax ? "disabled" : ""} aria-label="Dificuldade mais difícil">▶</button>
+                </div>
+                <div class="exc-dif-pips">${pips}</div>
+                <span class="exc-dif-info">${difSel > 0 ? `Inimigos: vida ${formatarMult(dif.vida)} · ataque ${formatarMult(dif.ataque)}` : dif.frase}</span>
+                ${proxBloq ? `<span class="exc-dif-req">🔒 Conclua no ${dif.nome} para liberar ${proxBloq.nome}</span>` : ""}
+              </div>`;
+      const req = exp.condicaoDesbloqueio ? expeditions[exp.condicaoDesbloqueio as keyof typeof expeditions] : undefined;
+      const rodape = !livre
+        ? `<span style="color:#888;">Conclua ${req ? `a expedição ${req.nome}` : "a expedição anterior"} para liberar</span>`
+        : `<button class="exc-btn" data-exp-ir="${i}" style="border-color:${exp.corTema};${sel ? `background:${exp.corTema};color:#000;` : ""}">${sel ? "(Enter) " : ""}Preparar ›</button>`;
+      return `
+        <div class="exc-cartaz${livre ? "" : " bloq"}${sel ? " sel" : ""}" data-exp-idx="${i}" style="${sel ? `border-color:${exp.corTema};` : ""}">
+          <div class="exc-topo">
+            <span class="exc-num" style="color:${livre ? exp.corTema : "#555"};">${ROMANOS[i] ?? i + 1}</span>
+            <span class="exc-nome" style="color:${livre ? "#fff" : "#777"};">${livre ? exp.nome : "???"}</span>
+            <span class="exc-est">${"★".repeat(i + 1)}${"☆".repeat(Math.max(0, todas.length - i - 1))}</span>
           </div>
-          <p style="margin:4px 0 8px; color:#bbb; font-size:0.85rem; line-height:1.4;">${exp.descricao}</p>
-          <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.8rem; color:#888;">
-            <span>Dificuldade: ${dificuldadeStars}</span>
-            <span>${exp.andares} andares</span>
+          <div class="exc-corpo">
+            <div class="exc-info">
+              <div class="exc-torre">${torre}</div>
+              <div class="exc-dados">
+                <span style="color:${feita ? "#69db7c" : "#ddd"};">${feita ? `Concluída${difFeita > 0 ? ` no ${infoDificuldade(difFeita).nome}` : ""}` : livre ? `Andar ${andarMax} de ${exp.andares}` : "Bloqueada"}</span>
+                <span>Chefe final<br><b>${chefeFinal}</b></span>
+                <span>Loot máximo<br><b style="color:${COR_RARIDADE[teto] ?? "#fff"};">${NOME_RAR[teto] ?? teto}</b></span>
+                <span>Recompensas<br><b style="${difSel > 0 ? `color:${dif.cor};` : ""}">${formatarMult(exp.dificuldadeBase * dif.ouro)}</b></span>
+              </div>
+            </div>
+            ${seletorDif}
+            <p class="exc-desc">${livre ? exp.descricao : ""}</p>
+            <div class="exc-rodape">${rodape}</div>
           </div>
-          <div style="position:absolute; top:0; left:0; width:100%; height:3px; background:${exp.corTema};"></div>
         </div>`;
-    });
+    }).join("");
 
-    // Cards de expedições bloqueadas
-    bloqueadas.forEach(exp => {
-      html += `
-        <div style="
-          border: 2px solid #333;
-          border-radius: 8px;
-          padding: 14px;
-          opacity: 0.45;
-          cursor: not-allowed;
-          background: rgba(0,0,0,0.7);
-        ">
-          <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
-            <span style="font-size:1.6rem;">🔒</span>
-            <h3 style="margin:0; color:#555; font-size:1.1rem;">???</h3>
-          </div>
-          <p style="margin:4px 0; color:#555; font-size:0.85rem;">Complete a Masmorra Antiga para desbloquear.</p>
-        </div>`;
-    });
+    app.innerHTML = `
+      <div class="tl-tela">
+        <div class="tl-cab">
+          <h2 class="tl-titulo">Expedições</h2>
+          <span class="tl-dica">[←→] escolher · [↑↓] dificuldade · [Enter] preparar · [Esc] voltar</span>
+        </div>
+        <div class="exc-grade" style="grid-template-columns:repeat(${todas.length}, minmax(0,1fr));">${cartazes}</div>
+        <div style="text-align:center;"><button class="btn-lobby tl-voltar" id="btn-expedicoes-voltar">Voltar</button></div>
+      </div>`;
 
-    html += `</div>
-      <button class="btn-lobby" style="background:#555;" id="btn-expedicoes-voltar">Voltar</button>
-    `;
-    app.innerHTML = html;
-
-    // Bind click events para cada expedição desbloqueada
-    desbloqueadas.forEach(exp => {
-      const btn = document.getElementById(`btn-exp-${exp.id}`);
-      if (btn) {
-        btn.onmouseenter = () => {
-          btn.style.transform = "scale(1.02)";
-          btn.style.boxShadow = `0 0 15px ${exp.corTema}44`;
-          playSfx("hover");
-        };
-        btn.onmouseleave = () => {
-          btn.style.transform = "scale(1)";
-          btn.style.boxShadow = "none";
-        };
-        btn.onclick = () => {
-          expedicaoAtiva = exp;
-          multiplicadorDificuldade = exp.dificuldadeBase;
-          multiplicadorStatusInimigos = exp.escalaInimigos;
-          iniciarNovaRun();
-        };
-      }
-    });
-
-    document.getElementById("btn-expedicoes-voltar")!.onclick = () => {
-      estadoAtual = "LOBBY";
+    const iniciar = (i: number) => {
+      const exp = todas[i];
+      if (!exp || !livres.has(exp.id)) return;
+      definirExpedicao(exp);
+      iniciarNovaRun();
+    };
+    const selecionar = (i: number) => {
+      if (i === expedicaoSelIdx || !todas[i] || !livres.has(todas[i]!.id)) return;
+      expedicaoSelIdx = i; playSfx("hover"); render();
+    };
+    const mudarDificuldade = (i: number, passo: number) => {
+      const exp = todas[i];
+      if (!exp || !livres.has(exp.id)) return;
+      const atual = lerDificuldadeEscolhida(exp.id, DIFICULDADE_MAX);
+      const nova = Math.max(0, Math.min(dificuldadeMaxLiberada(lerSave(), exp.id, DIFICULDADE_MAX), atual + passo));
+      expedicaoSelIdx = i;
+      if (nova !== atual) { salvarDificuldadeEscolhida(exp.id, nova); playSfx("hover"); }
       render();
+    };
+    document.querySelectorAll<HTMLButtonElement>("[data-dif-exp]").forEach(btn => {
+      btn.onclick = (e) => { e.stopPropagation(); mudarDificuldade(Number(btn.dataset.difExp), Number(btn.dataset.difPasso)); };
+    });
+    document.querySelectorAll<HTMLElement>("[data-exp-idx]").forEach(el => {
+      el.onclick = () => selecionar(Number(el.dataset.expIdx));
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-exp-ir]").forEach(btn => {
+      btn.onclick = (e) => { e.stopPropagation(); iniciar(Number(btn.dataset.expIr)); };
+    });
+    document.getElementById("btn-expedicoes-voltar")!.onclick = () => { estadoAtual = "LOBBY"; render(); };
+    window.onkeydown = (e) => {
+      if (estadoAtual !== "EXPEDICOES") return;
+      const passo = e.key === "ArrowRight" || e.key.toLowerCase() === "d" ? 1 : e.key === "ArrowLeft" || e.key.toLowerCase() === "a" ? -1 : 0;
+      if (passo) {
+        e.preventDefault();
+        for (let i = expedicaoSelIdx + passo; i >= 0 && i < todas.length; i += passo) {
+          if (livres.has(todas[i]!.id)) { selecionar(i); break; }
+        }
+        return;
+      }
+      const passoDif = e.key === "ArrowUp" || e.key.toLowerCase() === "w" ? 1 : e.key === "ArrowDown" || e.key.toLowerCase() === "s" ? -1 : 0;
+      if (passoDif) { e.preventDefault(); mudarDificuldade(expedicaoSelIdx, passoDif); return; }
+      if (e.key === "Enter") { e.preventDefault(); iniciar(expedicaoSelIdx); return; }
+      if (e.key === "Escape") { estadoAtual = "LOBBY"; render(); }
     };
     return;
   }
@@ -1073,34 +1208,80 @@ function render() {
 
   if (estadoAtual === "CLASSES") {
     const save = lerSave();
-    const classesDisp = getClassesDisponiveis(save);
-    const classesBloq = getClassesBloqueadas(save);
+    const livres = new Set(getClassesDisponiveis(save).map(c => c.nome));
+    const classes = listaClasses;
+    if (classeSelIdx < 0 || classeSelIdx >= classes.length) classeSelIdx = 0;
+    const ATR: [keyof IClasse["atributos"], string][] = [["strength", "FOR"], ["dexterity", "DES"], ["intelligence", "INT"], ["luck", "SOR"], ["defense", "DEF"]];
+    const maxAtr = Math.max(5, ...classes.flatMap(c => Object.values(c.atributos)));
+    const oculta = (c: IClasse) => !livres.has(c.nome) && !!c.secreta;
 
-    let html = `<h2>Classes Disponíveis</h2>`;
-    html += `<div style="display:flex; flex-direction:column; gap:10px; margin-bottom: 20px;">`;
-    classesDisp.forEach(c => {
-      html += `<div style="border: 1px solid #444; padding: 10px; border-radius: 4px;">
-                 <h3 style="margin-top:0; color: var(--accent-color);">${c.nome}</h3>
-                 <p style="font-size:0.9rem; color:#ccc;">${c.descricao}</p>
-                 <span style="font-size:0.8rem; color:#888;">Arma Inicial: ${c.armaInicial}</span>
-               </div>`;
-    });
+    const lista = classes.map((c, i) => {
+      const livre = livres.has(c.nome);
+      const sub = livre ? (c.papel ?? "") : oculta(c) ? "Classe secreta" : `Bloqueada · ${c.papel ?? ""}`;
+      return `
+        <button class="cla-item${i === classeSelIdx ? " sel" : ""}${livre ? "" : " bloq"}" data-classe-idx="${i}">
+          <span class="cla-item-nome">${oculta(c) ? "???" : c.nome}</span>
+          <span class="cla-item-sub">${sub}</span>
+        </button>`;
+    }).join("");
 
-    if (classesBloq.length > 0) {
-      html += `<h2>Classes Bloqueadas</h2>`;
-      classesBloq.forEach(c => {
-        const reqStr = c.mensagemRequisito || `Alcançar Andar ${c.andarDesbloqueio}`;
-        html += `<div style="border: 1px solid #444; padding: 10px; border-radius: 4px; opacity: 0.6;">
-                   <h3 style="margin-top:0; color: #888;">???</h3>
-                   <span style="font-size:0.8rem; color:#888;">Requisito: ${reqStr}</span>
-                 </div>`;
-      });
-    }
+    const c = classes[classeSelIdx]!;
+    const livre = livres.has(c.nome);
+    const esconde = oculta(c);
+    const arma = listaArmas[c.armaInicial];
+    const passivas = esconde ? [] : c.criarPassivas();
+    const atributos = ATR.map(([k, rot]) => {
+      const v = c.atributos[k];
+      const pips = Array.from({ length: maxAtr }, (_, n) => `<span style="${!esconde && n < v ? "background:#ffd43b;border-color:#ffd43b;" : ""}"></span>`).join("");
+      return `<div class="cla-atr"><span class="cla-atr-k">${rot}</span><div class="tl-pips">${pips}</div><span class="cla-atr-v">${esconde ? "?" : v}</span></div>`;
+    }).join("");
+    const dif = c.dificuldade ?? 1;
+    const requisito = c.mensagemRequisito || `Alcançar o andar ${c.andarDesbloqueio}.`;
 
-    html += `</div>`;
-    html += `<button class="btn-action" id="btn-classes-voltar">Voltar</button>`;
-    app.innerHTML = html;
+    app.innerHTML = `
+      <div class="tl-tela">
+        <div class="tl-cab">
+          <h2 class="tl-titulo">Classes <span style="font-size:1.1rem;color:#888;">${livres.size}/${classes.length} liberadas</span></h2>
+          <span class="tl-dica">[↑↓] escolher · [Esc] voltar</span>
+        </div>
+        <div class="cla-grade">
+          <div class="cla-lista">${lista}</div>
+          <div class="cla-ficha">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <span class="cla-nome" style="color:${livre ? "#ffd43b" : "#888"};">${esconde ? "???" : c.nome}</span>
+                <span style="font-size:0.9rem;color:#bbb;">${esconde ? "Classe secreta" : (c.papel ?? "")}</span>
+              </div>
+              <span style="font-size:0.85rem;color:#ffd43b;white-space:nowrap;">Dificuldade ${"★".repeat(dif)}${"☆".repeat(Math.max(0, 3 - dif))}</span>
+            </div>
+            ${livre ? `<p class="cla-desc">${c.descricao}</p>` : `<div class="cla-req"><span class="tl-rotulo" style="color:#ff8787;">Para liberar</span><span>${requisito}</span></div>`}
+            ${esconde ? "" : `<div style="display:flex;gap:8px;flex-wrap:wrap;">${(c.tags ?? []).map(t => `<span class="cla-tag">${t}</span>`).join("")}</div>`}
+            <div style="display:flex;flex-direction:column;gap:9px;">
+              <span class="tl-rotulo">Atributos iniciais</span>
+              ${atributos}
+            </div>
+            ${passivas.length ? `<div style="display:flex;flex-direction:column;gap:4px;"><span class="tl-rotulo">Passiva</span>${passivas.map(p => `<span style="font-size:0.85rem;color:#e67700;">[${p.nome}] <span style="color:#bbb;">${p.descricao}</span></span>`).join("")}</div>` : ""}
+            <div class="cla-rodape">
+              <span>Arma inicial: <span style="color:#fff;">${esconde ? "???" : `${c.armaInicial}${arma ? ` <span style="color:#888;">(${arma.damage} dano · FOR ${arma.scaling.strength} / DES ${arma.scaling.dexterity} / INT ${arma.scaling.intelligence})</span>` : ""}`}</span></span>
+              <span style="color:${livre ? "#69db7c" : "#ff8787"};">${livre ? "Liberada" : "Bloqueada"}</span>
+            </div>
+          </div>
+        </div>
+        <div style="text-align:center;"><button class="btn-lobby tl-voltar" id="btn-classes-voltar">Voltar</button></div>
+      </div>`;
+
+    const selecionar = (i: number) => {
+      if (i < 0 || i >= classes.length || i === classeSelIdx) return;
+      classeSelIdx = i; playSfx("hover"); render();
+    };
+    document.querySelectorAll<HTMLElement>("[data-classe-idx]").forEach(el => { el.onclick = () => selecionar(Number(el.dataset.classeIdx)); });
     document.getElementById("btn-classes-voltar")!.onclick = () => { estadoAtual = "LOBBY"; render(); };
+    window.onkeydown = (e) => {
+      if (estadoAtual !== "CLASSES") return;
+      if (e.key === "ArrowDown" || e.key.toLowerCase() === "s") { e.preventDefault(); selecionar(classeSelIdx + 1); return; }
+      if (e.key === "ArrowUp" || e.key.toLowerCase() === "w") { e.preventDefault(); selecionar(classeSelIdx - 1); return; }
+      if (e.key === "Escape") { estadoAtual = "LOBBY"; render(); }
+    };
     return;
   }
 
@@ -1373,12 +1554,14 @@ function render() {
       }
       adicionarGold(item.preco);
       itemParaConfirmarVenda = null;
-      estadoAtual = "LOJA";
+      estadoAtual = vendaVoltarPara;
+      vendaVoltarPara = "LOJA";
       render();
     };
     document.getElementById("btn-cancelar-venda")!.onclick = () => {
       itemParaConfirmarVenda = null;
-      estadoAtual = "LOJA";
+      estadoAtual = vendaVoltarPara;
+      vendaVoltarPara = "LOJA";
       render();
     };
     return;
@@ -1412,109 +1595,177 @@ function render() {
   if (estadoAtual === "MOCHILA") {
     const save = lerSave();
     const drops = lerDrops();
-    const dropNomes = Object.keys(drops);
+    const loadout = lerLoadout();
+    const SIGLA: Record<string, string> = { strength: "FOR", dexterity: "DES", intelligence: "INT", luck: "SOR", defense: "DEF" };
+    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única" };
+    const ALTAS = ["EPICA", "LENDARIA", "UNICA"];
 
-    // Coletar todas as armas disponíveis
-    const armasBase = ["Espada Quebrada"];
-    const todasArmas = [...new Set([...armasBase, ...save.armasExtras])]
-      .map(n => listaArmas[n])
-      .filter(Boolean);
-
-    // Coletar todas as armaduras disponíveis
-    const armadurasBase = ["Robes Rasgados", "Vestes de Couro"];
-    const todasArmaduras = [...new Set([...armadurasBase, ...save.armadurasExtras])]
-      .map(n => listaArmaduras[n])
-      .filter(Boolean);
-
-    // Coletar todos os acessórios disponíveis
-    const acessoriosBase = ["Sem Acessório", "Amuleto da Vitalidade", "Anel da Força", "Anel da Sorte"];
-    const todosAcessorios = [...new Set([...acessoriosBase, ...save.acessoriosExtras])]
-      .map(n => listaAcessorios[n])
-      .filter(Boolean);
-
-    // Coletar todos os consumíveis
-    const todosConsumiveis = save.consumiveisExtras
-      .map(n => listaConsumiveis[n])
-      .filter(Boolean);
-
-    const rarColor: Record<string, string> = {
-      "COMUM": "#aaa",
-      "RARA": "#339af0",
-      "EPICA": "#cc5de8",
-      "LENDARIA": "#fcc419",
-      "UNICA": "#f06595"
+    interface ItemMochila {
+      nome: string; rar: string; sub: string; corpo: string; qtd?: number | undefined;
+      local?: string | undefined; venda?: { tipo: "arma" | "armadura" | "acessorio" | "consumivel"; preco: number } | undefined;
+      equipar?: (() => void) | undefined;
+    }
+    const passivaHtml = (p?: EquipmentPassive) => p ? `<div class="moc-bloco"><span class="tl-rotulo">Passiva</span><span style="color:#e67700;">[${p.nome}] <span style="color:#ccc;">${p.descricao}</span></span></div>` : "";
+    const localDe = (nome: string, emUso: boolean) => {
+      const partes: string[] = [];
+      if (emUso) partes.push("No loadout");
+      if (loadout.itemSeguro === nome) partes.push("Espaço Seguro");
+      return partes.join(" · ") || undefined;
     };
 
-    function cardItem(nome: string, sub: string, rar: string, tooltipHtml?: string) {
-      const cor = rarColor[rar] ?? "#aaa";
+    const armas: ItemMochila[] = [...new Set(["Espada Quebrada", ...save.armasExtras])].map(n => listaArmas[n]).filter((a): a is IWeapons => !!a).map(a => {
+      const ref = save.refinos?.[a.name] ?? 0;
+      const dano = Math.round(a.damage * multiplicadorRefino(ref));
+      const esc = (["strength", "dexterity", "intelligence", "luck"] as const).filter(k => a.scaling[k]).map(k => `<span class="moc-esc"><b>${a.scaling[k]}</b> ${SIGLA[k]}</span>`).join("");
+      const extra = save.armasExtras.includes(a.name);
+      return {
+        nome: nomeComRefino(a.name, ref), rar: a.raridade, sub: `${dano} dano`,
+        local: localDe(a.name, loadout.arma === a.name),
+        venda: extra ? { tipo: "arma" as const, preco: PRECO_REVENDA[a.raridade] ?? 50 } : undefined,
+        equipar: loadout.arma === a.name ? undefined : () => salvarLoadout({ ...loadout, arma: a.name }),
+        corpo: `
+          <div class="moc-stats">
+            <div><span class="tl-rotulo">Dano</span><b>${dano}</b>${ref ? `<small>base ${a.damage} · refino +${ref}</small>` : ""}</div>
+            <div><span class="tl-rotulo">Nível</span><b>${a.levelRequired}</b></div>
+            <div><span class="tl-rotulo">Requisito</span><b style="font-size:1rem;">${textoRequisito(a).replace("Requer ", "") || "—"}</b></div>
+          </div>
+          <div class="moc-bloco"><span class="tl-rotulo">Escala</span><div style="display:flex;gap:8px;flex-wrap:wrap;">${esc}</div></div>
+          ${a.habilidade ? `<div class="moc-bloco"><span class="tl-rotulo">Habilidade</span><span style="color:#74c0fc;">${a.habilidade.nome} <span style="color:#ccc;">${a.habilidade.descricao}</span></span></div>` : ""}
+          ${a.exclusivaDe ? `<span style="font-size:0.8rem;color:#ffd43b;">Exclusiva de expedição</span>` : ""}`,
+      };
+    });
+    const armaduras: ItemMochila[] = [...new Set(["Robes Rasgados", "Vestes de Couro", ...save.armadurasExtras])].map(n => listaArmaduras[n]).filter((a): a is IArmadura => !!a).map(a => ({
+      nome: a.name, rar: a.raridade, sub: `+${a.bonusVida} HP · +${a.bonusDefesa} DEF`,
+      local: localDe(a.name, loadout.armadura === a.name),
+      venda: save.armadurasExtras.includes(a.name) ? { tipo: "armadura" as const, preco: PRECO_REVENDA[a.raridade] ?? 100 } : undefined,
+      equipar: loadout.armadura === a.name ? undefined : () => salvarLoadout({ ...loadout, armadura: a.name }),
+      corpo: `<div class="moc-stats"><div><span class="tl-rotulo">Vida</span><b>+${a.bonusVida}</b></div><div><span class="tl-rotulo">Defesa</span><b>+${a.bonusDefesa}</b></div></div>${passivaHtml(a.passiva)}`,
+    }));
+    const acessorios: ItemMochila[] = [...new Set(["Amuleto da Vitalidade", "Anel da Força", "Anel da Sorte", ...save.acessoriosExtras])].map(n => listaAcessorios[n]).filter((a): a is IAcessorio => !!a).map(a => {
+      const bonus = a.bonusStats ? Object.entries(a.bonusStats).map(([k, v]) => `+${v} ${SIGLA[k] ?? k}`).join(" · ") : "";
+      return {
+        nome: a.name, rar: a.raridade, sub: bonus || (a.passiva?.nome ?? "—"),
+        local: localDe(a.name, loadout.acessorios.includes(a.name)),
+        venda: save.acessoriosExtras.includes(a.name) ? { tipo: "acessorio" as const, preco: PRECO_REVENDA[a.raridade] ?? 100 } : undefined,
+        corpo: `${bonus ? `<div class="moc-bloco"><span class="tl-rotulo">Bônus</span><span style="color:#a9e34b;">${bonus}</span></div>` : ""}${passivaHtml(a.passiva)}<span style="font-size:0.8rem;color:#888;">Acessórios são equipados na tela de Loadout, antes da expedição.</span>`,
+      };
+    });
+    const consumiveis: ItemMochila[] = [...new Set(save.consumiveisExtras)].map(nome => {
+      const c = listaConsumiveis[nome];
+      const qtd = save.consumiveisExtras.filter(n => n === nome).length;
+      return {
+        nome, rar: "COMUM", sub: `estoque ${qtd}x`, qtd,
+        venda: { tipo: "consumivel" as const, preco: c ? Math.floor(c.price * 0.5) : 20 },
+        corpo: `<span style="font-size:0.8rem;color:#888;">Vende 1 unidade por vez.</span>`,
+      };
+    });
+    const monstrosVistos = save.monstrosVistos || [];
+    const materiais: ItemMochila[] = Object.keys(drops).sort().map(nome => {
+      const info = getInfoMaterial(nome);
+      const fontes = descreverFontesDoMaterial(nome, monstrosVistos);
+      const essencia = ehEssenciaDeChefe(nome);
+      return {
+        nome, rar: essencia ? "LENDARIA" : (info?.tier ?? 1) >= 4 ? "EPICA" : (info?.tier ?? 1) >= 3 ? "RARA" : "COMUM",
+        sub: `x${drops[nome]}${info ? ` · tier ${info.tier}` : ""}`, qtd: drops[nome],
+        corpo: `${essencia ? `<span style="font-size:0.8rem;color:#ffd43b;">★ Essência de chefe final</span>` : ""}
+          <div class="moc-bloco"><span class="tl-rotulo">Onde cai</span>${fontes.length ? fontes.map(f => `<span>${f.rotulo} <span style="color:#888;">· ${f.onde}</span></span>`).join("") : `<span style="color:#888;">—</span>`}</div>`,
+      };
+    });
+
+    const ABAS: { id: AbaMochila; nome: string; itens: ItemMochila[]; desc: (n: string) => string }[] = [
+      { id: "armas", nome: "Armas", itens: armas, desc: n => listaArmas[n.replace(/ \+\d+$/, "")]?.description ?? "" },
+      { id: "armaduras", nome: "Armaduras", itens: armaduras, desc: n => listaArmaduras[n]?.description ?? "" },
+      { id: "acessorios", nome: "Acessórios", itens: acessorios, desc: n => listaAcessorios[n]?.description ?? "" },
+      { id: "consumiveis", nome: "Consumíveis", itens: consumiveis, desc: n => listaConsumiveis[n]?.description ?? "" },
+      { id: "materiais", nome: "Materiais", itens: materiais, desc: n => getInfoMaterial(n)?.descricao ?? "" },
+    ];
+    const aba = ABAS.find(a => a.id === mochilaAba) ?? ABAS[0]!;
+    if (mochilaSelIdx >= aba.itens.length) mochilaSelIdx = Math.max(0, aba.itens.length - 1);
+    const sel = aba.itens[mochilaSelIdx];
+
+    const abasHtml = ABAS.map((a, i) => `<button class="tl-btn${a.id === aba.id ? " ativo" : ""}" data-moc-aba="${a.id}">[${i + 1}] ${a.nome} <span style="color:#777;">${a.itens.length}</span></button>`).join("");
+    const grade = aba.itens.length ? aba.itens.map((it, i) => {
+      const cor = COR_RARIDADE[it.rar] ?? "#aaa";
       return `
-        <div class="${tooltipHtml ? 'has-tooltip' : ''}" style="background:rgba(255,255,255,0.05); border:1px solid #444; border-radius:6px; padding:8px 12px; position:relative;">
-          <div style="color:${cor}; font-weight:bold; font-size:0.9rem;">${nome}</div>
-          <div style="color:#888; font-size:0.8rem; margin-top:2px;">${sub}</div>
-          ${tooltipHtml || ''}
-        </div>`;
-    }
+        <button class="moc-cel${i === mochilaSelIdx ? " sel" : ""}" data-moc-idx="${i}" style="border-color:${i === mochilaSelIdx ? cor : cor + "55"};">
+          <span class="moc-cel-faixa" style="background:${cor};"></span>
+          <span class="moc-cel-nome" style="color:${cor};">${it.nome}</span>
+          <span class="moc-cel-sub">${it.sub}</span>
+          ${it.local ? `<span class="moc-cel-tag">${it.local}</span>` : ""}
+        </button>`;
+    }).join("") : `<p style="color:#666;grid-column:1/-1;">Nada aqui ainda.</p>`;
 
-    const armasHTML = todasArmas.length > 0
-      ? todasArmas.map(a => cardItem(nomeComRefino(a!.name, save.refinos?.[a!.name] ?? 0), `${a!.damage} dano base | ${a!.raridade}`, a!.raridade, getWeaponTooltip(a))).join("")
-      : `<p style="color:#666; font-size:0.85rem;">Nenhuma arma disponível.</p>`;
-
-    const armadurasHTML = todasArmaduras.length > 0
-      ? todasArmaduras.map(a => cardItem(a!.name, `+${a!.bonusVida}HP +${a!.bonusDefesa}DEF${a!.passiva ? ` | ${a!.passiva.nome}` : ""}`, a!.raridade)).join("")
-      : `<p style="color:#666; font-size:0.85rem;">Nenhuma armadura disponível.</p>`;
-
-    const acessoriosHTML = todosAcessorios.length > 0
-      ? todosAcessorios.map(a => {
-        const bonus = a!.bonusStats
-          ? Object.entries(a!.bonusStats).map(([k, v]) => `+${v} ${k}`).join(" ")
-          : (a!.passiva?.nome ?? "Sem bônus");
-        return cardItem(a!.name, bonus, a!.raridade);
-      }).join("")
-      : `<p style="color:#666; font-size:0.85rem;">Nenhum acessório disponível.</p>`;
-
-    const consumiveisHTML = todosConsumiveis.length > 0
-      ? todosConsumiveis.map(c => cardItem(c!.name, c!.description ?? "", (c as any).raridade ?? "COMUM")).join("")
-      : `<p style="color:#666; font-size:0.85rem;">Nenhum consumível no estoque.</p>`;
-
-    const materiaisHTML = dropNomes.length > 0
-      ? `<div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:8px;">${dropNomes.sort().map(nome =>
-        `<div style="background:rgba(255,255,255,0.04); border:1px solid #3a3a3a; border-radius:5px; padding:6px 10px; display:flex; justify-content:space-between; align-items:center;">
-              <span style="color:#e0c88a; font-size:0.85rem;">${nome}</span>
-              <span style="background:#333; color:#fff; border-radius:4px; padding:1px 7px; font-size:0.85rem;">x${drops[nome]}</span>
-            </div>`
-      ).join("")
-      }</div>`
-      : `<p style="color:#666; font-size:0.85rem;">Nenhum material coletado ainda.</p>`;
-
-    function secao(titulo: string, icone: string, cor: string, conteudo: string) {
-      return `
-        <div style="margin-bottom:24px;">
-          <h3 style="color:${cor}; margin:0 0 10px 0; font-size:1.1rem; border-bottom:1px solid #333; padding-bottom:6px; display:flex; align-items:center; height:44px;">${icone} ${titulo}</h3>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">${conteudo}</div>
+    let detalhe = `<div class="moc-detalhe"><span style="color:#666;">Selecione um item.</span></div>`;
+    if (sel) {
+      const cor = COR_RARIDADE[sel.rar] ?? "#aaa";
+      const rotRar = aba.id === "materiais" ? "Material" : aba.id === "consumiveis" ? "Consumível" : (NOME_RAR[sel.rar] ?? sel.rar).toUpperCase();
+      detalhe = `
+        <div class="moc-detalhe" style="border-color:${cor};">
+          <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;">
+            <span class="tl-rotulo" style="color:${cor};">${rotRar}</span>
+            ${sel.local ? `<span style="font-size:0.75rem;color:#ffd43b;">${sel.local}</span>` : ""}
+          </div>
+          <span class="moc-nome" style="color:${cor};">${sel.nome}${sel.qtd && aba.id !== "materiais" ? ` <span style="color:#888;font-size:1rem;">x${sel.qtd}</span>` : ""}</span>
+          <p class="moc-desc">${aba.desc(sel.nome)}</p>
+          ${sel.corpo}
+          <div class="moc-acoes">
+            ${sel.equipar ? `<button class="tl-btn primario" id="btn-moc-equipar">[E] Equipar</button>` : ""}
+            ${sel.venda ? `<button class="tl-btn" id="btn-moc-vender">[V] Vender · ${sel.venda.preco}G</button>` : ""}
+          </div>
         </div>`;
     }
 
     app.innerHTML = `
-      <div class="hud-container" style="text-align:left; max-width:800px; margin:0 auto; color:#ddd;">
-        <h2 class="hud-title" style="text-align:center; font-size:2rem; margin-bottom:4px;">Mochila</h2>
-        <p style="text-align:center; color:#666; font-size:0.85rem; margin-bottom:20px;">Todos os seus itens e materiais.</p>
-
-        ${secao("Armas", `<img src="sprites/weapon-icon.png" style="width:44px; height:44px; margin-right:6px;" alt="⚔️">`, "#ffd43b", armasHTML)}
-        ${secao("Armaduras", `<img src="sprites/shield-icon.png" style="width:32px; height:32px; margin-right:6px;" alt="🛡️">`, "#74c0fc", armadurasHTML)}
-        ${secao("Acessórios", `<img src="sprites/acessory-icon.png" style="width:32px; height:32px; margin-right:6px;" alt="💍">`, "#a9e34b", acessoriosHTML)}
-        ${secao("Consumíveis", "", "#ff8787", consumiveisHTML)}
-
-        <div style="margin-bottom:24px;">
-          <h3 style="color:#e0c88a; margin:0 0 10px 0; font-size:1.1rem; border-bottom:1px solid #333; padding-bottom:6px;">Materiais de Crafting</h3>
-          ${materiaisHTML}
+      <div class="tl-tela">
+        <div class="tl-cab">
+          <h2 class="tl-titulo">Mochila</h2>
+          <span class="tl-dica"><span style="color:#fcc419;">${save.gold.toLocaleString("pt-BR")}G</span> · [1-5] abas · [←↑↓→] itens · [Esc] voltar</span>
         </div>
-
-        <div style="text-align:center; margin-top:20px;">
-          <button class="btn-lobby" id="btn-voltar-mochila">Voltar ao Lobby</button>
+        <div class="tl-abas">${abasHtml}</div>
+        <div class="moc-grade">
+          <div class="moc-celulas">${grade}</div>
+          ${detalhe}
         </div>
-      </div>
-    `;
+        <div style="text-align:center;"><button class="btn-lobby tl-voltar" id="btn-voltar-mochila">Voltar ao Lobby</button></div>
+      </div>`;
+
+    const irAba = (id: AbaMochila) => { if (id !== mochilaAba) { mochilaAba = id; mochilaSelIdx = 0; render(); } };
+    const selecionar = (i: number) => { if (i >= 0 && i < aba.itens.length && i !== mochilaSelIdx) { mochilaSelIdx = i; playSfx("hover"); render(); } };
+    const equipar = () => { if (sel?.equipar) { sel.equipar(); playSfx("hit"); render(); } };
+    const vender = () => {
+      if (!sel?.venda) return;
+      const nomeBase = aba.id === "armas" ? sel.nome.replace(/ \+\d+$/, "") : sel.nome;
+      if (sel.venda.tipo === "consumivel") {
+        if (removerConsumivelExtra(nomeBase)) adicionarGold(sel.venda.preco);
+      } else if (ALTAS.includes(sel.rar)) {
+        itemParaConfirmarVenda = { tipo: sel.venda.tipo, nome: nomeBase, raridade: sel.rar, preco: sel.venda.preco };
+        vendaVoltarPara = "MOCHILA";
+        estadoAtual = "CONFIRMAR_VENDA";
+      } else {
+        removerItemExtra(nomeBase);
+        adicionarGold(sel.venda.preco);
+      }
+      render();
+    };
+    document.querySelectorAll<HTMLElement>("[data-moc-aba]").forEach(el => { el.onclick = () => irAba(el.dataset.mocAba as AbaMochila); });
+    document.querySelectorAll<HTMLElement>("[data-moc-idx]").forEach(el => { el.onclick = () => selecionar(Number(el.dataset.mocIdx)); });
+    manterScroll(document.querySelector<HTMLElement>(".moc-celulas"), "mochila-" + aba.id, document.querySelector<HTMLElement>(".moc-cel.sel"), "y");
+    const bEq = document.getElementById("btn-moc-equipar"); if (bEq) bEq.onclick = equipar;
+    const bVe = document.getElementById("btn-moc-vender"); if (bVe) bVe.onclick = vender;
     document.getElementById("btn-voltar-mochila")!.onclick = () => { estadoAtual = "LOBBY"; render(); };
+    window.onkeydown = (e) => {
+      if (estadoAtual !== "MOCHILA") return;
+      const k = e.key.toLowerCase();
+      const n = Number(k);
+      if (n >= 1 && n <= ABAS.length) { irAba(ABAS[n - 1]!.id); return; }
+      const gradeEl = document.querySelector<HTMLElement>(".moc-celulas");
+      const cols = gradeEl ? Math.max(1, getComputedStyle(gradeEl).gridTemplateColumns.split(" ").length) : 3;
+      const passo = k === "arrowright" ? 1 : k === "arrowleft" ? -1 : k === "arrowdown" ? cols : k === "arrowup" ? -cols : 0;
+      if (passo) { e.preventDefault(); selecionar(mochilaSelIdx + passo); return; }
+      if (k === "e") { equipar(); return; }
+      if (k === "v") { vender(); return; }
+      if (k === "escape") { estadoAtual = "LOBBY"; render(); }
+    };
     return;
   }
 
@@ -1522,25 +1773,12 @@ function render() {
     const drops = lerDrops();
     const save = lerSave();
     const refinos = lerRefinos();
-    const craftableArmas = Object.values(listaArmas).filter((a: IWeapons) => a.receita);
-    const craftableArmaduras = Object.values(listaArmaduras).filter((a: IArmadura) => a.receita);
-    const craftableAcessorios = Object.values(listaAcessorios).filter((a: IAcessorio) => a.receita);
-
-    function checkPodeCraftar(receita: Record<string, number>): boolean {
-      for (const [mat, qtdReq] of Object.entries(receita)) {
-        if ((drops[mat] ?? 0) < qtdReq) return false;
-      }
-      return true;
-    }
-
-    function formataReceita(receita: Record<string, number>): string {
-      return Object.entries(receita).map(([mat, qtdReq]) => {
-        const qtdPossui = drops[mat] ?? 0;
-        const color = qtdPossui >= qtdReq ? "#a9e34b" : "#ff6b6b";
-        const essencia = ehEssenciaDeChefe(mat) ? " ★" : "";
-        return `<span style="color:${color}">${mat}${essencia}: ${qtdPossui}/${qtdReq}</span>`;
-      }).join(" | ");
-    }
+    const loadout = lerLoadout();
+    const monstrosVistos = save.monstrosVistos || [];
+    const alvoAtualFerreiro = lerAlvoDeCaca();
+    const SIGLA: Record<string, string> = { strength: "FOR", dexterity: "DES", intelligence: "INT", luck: "SOR", defense: "DEF" };
+    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única" };
+    const TIPO_NOME = { arma: "Arma", armadura: "Armadura", acessorio: "Acessório" } as const;
 
     function tagExclusiva(exclusivaDe?: string): string {
       if (!exclusivaDe) return "";
@@ -1548,167 +1786,276 @@ function render() {
       if (!exp) return "";
       return ` <small style="color:${exp.corTema}; border:1px solid ${exp.corTema}; padding:0 5px; margin-left:4px;">EXCLUSIVA: ${exp.nome}</small>`;
     }
+    const sinal = (n: number) => `${n >= 0 ? "+" : ""}${n}`;
+    const passivaTxt = (p?: EquipmentPassive) => p ? `<span style="color:#e67700;">[${p.nome}] <span style="color:#ccc;">${p.descricao}</span></span>` : "";
 
-    const alvoAtualFerreiro = lerAlvoDeCaca();
-
-    function cardForja(id: string, nome: string, descricao: string, receita: Record<string, number>, jaTem: boolean, exclusivaDe?: string, extra: string = ""): string {
-      const podeCraftar = !jaTem && checkPodeCraftar(receita);
-      const fixada = alvoAtualFerreiro?.tipo === "RECEITA" && alvoAtualFerreiro.nome === nome;
-      const bordaCard = fixada ? "#ffd43b" : "#444";
-      return `
-        <div style="background: rgba(255,255,255,0.05); border: 1px solid ${bordaCard}; border-radius: 6px; padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-          <div>
-            <strong style="color: #ffd43b;">${fixada ? "★ " : ""}${nome}</strong>${tagExclusiva(exclusivaDe)}<br>
-            <small style="color: #bbb;">${descricao}</small>${extra}<br>
-            <small style="font-size: 0.8rem;">Receita: ${formataReceita(receita)}</small>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:6px; align-items:stretch; flex-shrink:0;">
-            <button id="${id}" class="btn-lobby" style="padding: 8px 15px; font-size: 0.9rem;" ${!podeCraftar ? "disabled" : ""}>
-              ${jaTem ? "Já Possui" : "Forjar"}
-            </button>
-            ${!jaTem ? `<button class="btn-lobby" data-track-receita="${nome}" style="padding: 4px 10px; font-size: 0.78rem; border-color: ${fixada ? '#ffd43b' : '#555'}; color: ${fixada ? '#ffd43b' : '#bbb'};">${fixada ? "★ Alvo Ativo" : "★ Rastrear"}</button>` : ""}
-          </div>
-        </div>`;
+    interface ReceitaForja {
+      tipo: "arma" | "armadura" | "acessorio"; nome: string; rar: string; descricao: string;
+      receita: Record<string, number>; jaTem: boolean; exclusivaDe?: string | undefined;
+      stats: string; comparar: string; adicionar: () => void;
     }
-
-    const estiloAba = (ativa: boolean) => ativa ? "border-color: var(--accent-color); color: var(--accent-color);" : "";
-    let html = `
-      <div class="hud-container" style="text-align: left; max-width: 800px; margin: 0 auto; color: #ddd;">
-        <h2 class="hud-title" style="text-align: center; font-size: 2rem;">🔨 Fornalha do Ferreiro</h2>
-        <p style="text-align: center; color: #888; font-size: 0.9rem;">Ouro Global: <span style="color:#fcc419;">${save.gold}G</span>${alvoAtualFerreiro ? ` · <span style="color:#ffd43b;">★ Alvo: ${alvoAtualFerreiro.nome}</span>` : ""}</p>
-        <div style="display:flex; gap:10px; justify-content:center; margin-bottom:10px; flex-wrap:wrap;">
-          <button class="btn-action" id="btn-aba-forjar" style="${estiloAba(ferreiroAba === "forjar")}">[1] Forjar</button>
-          <button class="btn-action" id="btn-aba-refinar" style="${estiloAba(ferreiroAba === "refinar")}">[2] Refinar Armas</button>
-          <button class="btn-action" id="btn-ferreiro-diario">[D] Diário de Caça</button>
-        </div>
-    `;
+    const armaAtual = listaArmas[loadout.arma];
+    const armaduraAtual = listaArmaduras[loadout.armadura];
+    const receitas: ReceitaForja[] = [
+      ...Object.values(listaArmas).filter(a => a.receita).map((a): ReceitaForja => ({
+        tipo: "arma", nome: a.name, rar: a.raridade, descricao: a.description, receita: a.receita!,
+        jaTem: save.armasExtras.includes(a.name), exclusivaDe: a.exclusivaDe,
+        stats: `<b>${a.damage}</b> dano base · FOR ${a.scaling.strength} / DES ${a.scaling.dexterity} / INT ${a.scaling.intelligence}${a.scaling.luck ? ` / SOR ${a.scaling.luck}` : ""}${textoRequisito(a) ? `<br>${textoRequisito(a)}` : ""}`,
+        comparar: armaAtual ? `${sinal(a.damage - armaAtual.damage)} de dano base sobre a sua ${armaAtual.name}` : "",
+        adicionar: () => adicionarArmaExtra(a.name),
+      })),
+      ...Object.values(listaArmaduras).filter(a => a.receita).map((a): ReceitaForja => ({
+        tipo: "armadura", nome: a.name, rar: a.raridade, descricao: a.description, receita: a.receita!,
+        jaTem: save.armadurasExtras.includes(a.name), exclusivaDe: a.exclusivaDe,
+        stats: `<b>+${a.bonusVida}</b> HP · <b>+${a.bonusDefesa}</b> DEF${a.passiva ? `<br>${passivaTxt(a.passiva)}` : ""}`,
+        comparar: armaduraAtual ? `${sinal(a.bonusVida - armaduraAtual.bonusVida)} HP e ${sinal(a.bonusDefesa - armaduraAtual.bonusDefesa)} DEF sobre ${armaduraAtual.name}` : "",
+        adicionar: () => adicionarArmaduraExtra(a.name),
+      })),
+      ...Object.values(listaAcessorios).filter(a => a.receita).map((a): ReceitaForja => ({
+        tipo: "acessorio", nome: a.name, rar: a.raridade, descricao: a.description, receita: a.receita!,
+        jaTem: save.acessoriosExtras.includes(a.name), exclusivaDe: a.exclusivaDe,
+        stats: `${a.bonusStats ? Object.entries(a.bonusStats).map(([k, v]) => `<b>+${v}</b> ${SIGLA[k] ?? k}`).join(" · ") : ""}${a.passiva ? `<br>${passivaTxt(a.passiva)}` : ""}`,
+        comparar: "",
+        adicionar: () => adicionarAcessorioExtra(a.name),
+      })),
+    ];
+    const pronta = (r: ReceitaForja) => !r.jaTem && Object.entries(r.receita).every(([m, q]) => (drops[m] ?? 0) >= q);
+    const progresso = (r: ReceitaForja) => {
+      const itens = Object.entries(r.receita);
+      return { tem: itens.filter(([m, q]) => (drops[m] ?? 0) >= q).length, total: itens.length };
+    };
+    if (ferreiroReceitaIdx < 0 || ferreiroReceitaIdx >= receitas.length) ferreiroReceitaIdx = 0;
 
     // Itens de refino (calculados fora do if para reaproveitar nos handlers)
-    const materiaisDeReceita = new Set<string>(
-      [...craftableArmas, ...craftableArmaduras, ...craftableAcessorios].flatMap(i => Object.keys(i.receita ?? {}))
-    );
+    const materiaisDeReceita = new Set<string>(receitas.flatMap(r => Object.keys(r.receita)));
+    const mestreFerreiro = temMestreFerreiro(save);
     const armasPossuidas = [...new Set(["Espada Quebrada", ...save.armasExtras])]
       .map(n => listaArmas[n])
       .filter((a): a is IWeapons => a !== undefined);
     const planosRefino = armasPossuidas.map(arma => {
       const nivel = refinos[arma.name] ?? 0;
-      const custo = custoRefino(arma.raridade, nivel);
+      const custo = custoRefino(arma.raridade, nivel, mestreFerreiro ? DESCONTO_REFINO : 0, NIVEL_MAX_DESCONTO_REFINO);
       const materiais = custo ? selecionarMateriaisRefino(drops, custo, materiaisDeReceita) : null;
       const pode = !!custo && !!materiais && save.gold >= custo.ouro;
       return { arma, nivel, custo, materiais, pode };
     });
 
-    if (ferreiroAba === "forjar") {
-      html += `<p style="text-align: center; color: #888; font-size: 0.85rem;">Crie equipamentos com materiais dos monstros. ★ = Essência do chefe final da expedição.</p>`;
-      html += `<h3 style="color:#ffd43b; margin-top: 20px; display:flex; align-items:center; height:44px;"><img src="sprites/weapon-icon.png" style="width:40px; height:40px; margin-right:6px;" alt="⚔️"> Armas</h3>
-        <div style="display: flex; flex-direction: column; gap: 10px;">`;
-      craftableArmas.forEach((a, idx) => {
-        const extra = `<br><small style="color:#888;">${a.damage} dano base | ${a.raridade} | FOR ${a.scaling.strength} / DES ${a.scaling.dexterity} / INT ${a.scaling.intelligence}${a.scaling.luck ? ` / SOR ${a.scaling.luck}` : ""}</small>`;
-        html += cardForja(`btn-craft-arma-${idx}`, a.name, a.description, a.receita!, save.armasExtras.includes(a.name), a.exclusivaDe, extra);
-      });
-      html += `</div>
-        <h3 style="color:#74c0fc; margin-top: 20px; display:flex; align-items:center; height:44px;"><img src="sprites/shield-icon.png" style="width:32px; height:32px; margin-right:6px;" alt="🛡️"> Armaduras</h3>
-        <div style="display: flex; flex-direction: column; gap: 10px;">`;
-      craftableArmaduras.forEach((a, idx) => {
-        const extra = a.passiva ? `<br><small style="color:#e67700;">[${a.passiva.nome}] ${a.passiva.descricao}</small>` : "";
-        html += cardForja(`btn-craft-arm-${idx}`, a.name, a.description, a.receita!, save.armadurasExtras.includes(a.name), a.exclusivaDe, extra);
-      });
-      html += `</div>
-        <h3 style="color:#a9e34b; margin-top: 20px; display:flex; align-items:center; height:44px;"><img src="sprites/acessory-icon.png" style="width:32px; height:32px; margin-right:6px;" alt="💍"> Acessórios</h3>
-        <div style="display: flex; flex-direction: column; gap: 10px;">`;
-      craftableAcessorios.forEach((a, idx) => {
-        const extra = a.passiva ? `<br><small style="color:#e67700;">[${a.passiva.nome}] ${a.passiva.descricao}</small>` : "";
-        html += cardForja(`btn-craft-acc-${idx}`, a.name, a.description, a.receita!, save.acessoriosExtras.includes(a.name), a.exclusivaDe, extra);
-      });
-      html += `</div>`;
-    } else {
-      html += `<p style="text-align: center; color: #888; font-size: 0.85rem;">Cada refino dá +${Math.round(BONUS_POR_REFINO * 100)}% de dano (máx. +${MAX_REFINO}). Consome Ouro e materiais sobrando — os que não servem em receitas são usados primeiro.<br><span style="color:#ff8787;">Se a arma for perdida na morte, o refino vai junto.</span></p>
-        <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 14px;">`;
-      planosRefino.forEach((plano, idx) => {
-        const { arma, nivel, custo, materiais, pode } = plano;
-        const barra = "■".repeat(nivel) + "□".repeat(MAX_REFINO - nivel);
-        let detalhe = "";
-        if (!custo) {
-          detalhe = `<small style="color:#fcc419;">Refino máximo alcançado.</small>`;
-        } else {
-          const corOuro = save.gold >= custo.ouro ? "#a9e34b" : "#ff6b6b";
-          const listaMat = materiais
-            ? Object.entries(materiais).map(([m, q]) => `${m} x${q}`).join(", ")
-            : `<span style="color:#ff6b6b;">Faltam materiais (precisa de ${custo.qtdMateriais} de tier ${custo.tierMinimo}+)</span>`;
-          detalhe = `<small>Custo +${custo.nivelAlvo}: <span style="color:${corOuro};">${custo.ouro}G</span> + ${listaMat}</small>`;
-        }
-        html += `
-          <div style="background: rgba(255,255,255,0.05); border: 1px solid #444; border-radius: 6px; padding: 10px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
-            <div>
-              <strong style="color: #ffd43b;">${nomeComRefino(arma.name, nivel)}</strong> <small style="color:#888;">(${arma.raridade})</small>${tagExclusiva(arma.exclusivaDe)}<br>
-              <small style="color:#fcc419; letter-spacing:2px;">${barra}</small> <small style="color:#bbb;">Dano x${multiplicadorRefino(nivel).toFixed(2)}</small><br>
-              ${detalhe}
-            </div>
-            <button id="btn-refinar-${idx}" class="btn-lobby" style="padding: 8px 15px; font-size: 0.9rem;" ${!pode ? "disabled" : ""}>
-              ${custo ? `Refinar +${custo.nivelAlvo}` : "Máximo"}
-            </button>
+    let html = `
+      <div class="tl-tela">
+        <div class="tl-cab">
+          <h2 class="tl-titulo">Ferreiro</h2>
+          <span class="tl-dica"><span style="color:#fcc419;">${save.gold.toLocaleString("pt-BR")}G</span>${alvoAtualFerreiro ? ` · <span style="color:#ffd43b;">★ Alvo: ${alvoAtualFerreiro.nome}</span>` : ""}</span>
+        </div>
+        <div class="tl-abas">
+          <button class="tl-btn${ferreiroAba === "forjar" ? " ativo" : ""}" id="btn-aba-forjar">[1] Forjar</button>
+          <button class="tl-btn${ferreiroAba === "refinar" ? " ativo" : ""}" id="btn-aba-refinar">[2] Refinar armas</button>
+          <button class="tl-btn" id="btn-ferreiro-diario" style="margin-left:auto;">[D] Diário de Caça</button>
+        </div>
+    `;
+
+    const r = receitas[ferreiroReceitaIdx];
+    if (ferreiroAba === "forjar" && r) {
+      const cor = COR_RARIDADE[r.rar] ?? "#aaa";
+      const ok = pronta(r);
+      const prog = progresso(r);
+      const fixada = alvoAtualFerreiro?.tipo === "RECEITA" && alvoAtualFerreiro.nome === r.nome;
+      const slots = Object.entries(r.receita).map(([mat, q]) => {
+        const tem = drops[mat] ?? 0;
+        const cheio = tem >= q;
+        const fontes = descreverFontesDoMaterial(mat, monstrosVistos);
+        const fonte = fontes[0] ? `${fontes[0].rotulo} · ${fontes[0].onde}${fontes.length > 1 ? ` (+${fontes.length - 1})` : ""}` : "";
+        return `
+          <div class="fer-slot${cheio ? " cheio" : ""}">
+            <div class="fer-slot-top"><span>${mat}${ehEssenciaDeChefe(mat) ? ` <span style="color:#ffd43b;">★</span>` : ""}</span><span style="color:${cheio ? "#69db7c" : "#ff8787"};">${tem}/${q}</span></div>
+            <div class="tl-barra"><div style="width:${Math.min(100, Math.round(tem / q * 100))}%;background:${cheio ? "#69db7c" : "#ffd43b"};"></div></div>
+            ${fonte ? `<span class="fer-slot-fonte">${fonte}</span>` : ""}
           </div>`;
-      });
-      html += `</div>`;
+      }).join("");
+      const traco = ok ? "#ffd43b" : "#555";
+      const carrossel = receitas.map((x, i) => {
+        const c = COR_RARIDADE[x.rar] ?? "#aaa";
+        const px = progresso(x);
+        const estado = x.jaTem ? `<span style="color:#888;">Já possui</span>` : pronta(x) ? `<span style="color:#69db7c;">Pronta</span>` : `<span style="color:#aaa;">${px.tem}/${px.total} materiais</span>`;
+        const alvo = alvoAtualFerreiro?.tipo === "RECEITA" && alvoAtualFerreiro.nome === x.nome;
+        return `
+          <button class="fer-card${i === ferreiroReceitaIdx ? " sel" : ""}${x.jaTem ? " feito" : ""}" data-receita-idx="${i}" style="${i === ferreiroReceitaIdx ? `border-color:${c};` : ""}">
+            <span class="fer-card-faixa" style="background:${c};"></span>
+            <span class="fer-card-tipo">${TIPO_NOME[x.tipo]}${alvo ? ` · <span style="color:#ffd43b;">★</span>` : ""}</span>
+            <span class="fer-card-nome" style="color:${c};">${x.nome}</span>
+            <span class="fer-card-estado">${estado}</span>
+          </button>`;
+      }).join("");
+
+      html += `
+        <div class="fer-bancada">
+          <div class="fer-mats">
+            <span class="tl-rotulo">Materiais na bigorna</span>
+            ${slots}
+          </div>
+          <div class="fer-centro">
+            <svg class="fer-bigorna" width="220" height="130" viewBox="0 0 220 130" aria-hidden="true">
+              <path d="M18 22 H170 Q196 22 204 42 H150 V60 H128 L140 84 H164 V104 H56 V84 H80 L92 60 H62 V46 Q30 46 18 22 Z" fill="#111" stroke="${traco}" stroke-width="3" stroke-linejoin="round"></path>
+              <rect x="40" y="104" width="140" height="10" fill="#111" stroke="${traco}" stroke-width="3"></rect>
+              ${ok ? `<g fill="#ffd43b"><rect x="98" y="6" width="4" height="4"></rect><rect x="116" y="0" width="4" height="4"></rect><rect x="132" y="8" width="4" height="4"></rect></g>` : ""}
+            </svg>
+            <span style="font-size:0.85rem;color:${r.jaTem ? "#888" : ok ? "#69db7c" : "#aaa"};">${r.jaTem ? "Você já tem este item." : ok ? "Tudo pronto para forjar." : `${prog.tem} de ${prog.total} materiais completos`}</span>
+            <button class="tl-btn primario fer-forjar" id="btn-forjar" ${ok ? "" : "disabled"}>${r.jaTem ? "Já possui" : "[F] Forjar"}</button>
+            ${r.jaTem ? "" : `<button class="tl-btn${fixada ? " ativo" : ""}" id="btn-rastrear">[R] ${fixada ? "★ Alvo ativo" : "★ Rastrear materiais"}</button>`}
+          </div>
+          <div class="fer-resultado" style="border-color:${cor};">
+            <span class="tl-rotulo" style="color:${cor};">${TIPO_NOME[r.tipo]} · ${(NOME_RAR[r.rar] ?? r.rar).toUpperCase()}</span>
+            <span class="fer-nome" style="color:${cor};">${r.nome}</span>
+            ${r.exclusivaDe ? `<div>${tagExclusiva(r.exclusivaDe)}</div>` : ""}
+            <p class="moc-desc">${r.descricao}</p>
+            <div class="fer-stats">${r.stats}</div>
+            ${r.comparar ? `<span style="font-size:0.8rem;color:#aaa;border-top:1px dashed #333;padding-top:10px;">${r.comparar}</span>` : ""}
+          </div>
+        </div>
+        <div class="fer-carrossel-wrap">
+          <span class="tl-rotulo">Receitas · [←→] trocar · ★ = essência de chefe final</span>
+          <div class="fer-carrossel" id="fer-carrossel">${carrossel}</div>
+        </div>`;
+    } else {
+      if (ferreiroRefinoIdx < 0 || ferreiroRefinoIdx >= planosRefino.length) {
+        ferreiroRefinoIdx = Math.max(0, planosRefino.findIndex(p => p.arma.name === loadout.arma));
+      }
+      const plano = planosRefino[ferreiroRefinoIdx];
+      if (plano) {
+        const { arma, nivel, custo, materiais, pode } = plano;
+        const cor = COR_RARIDADE[arma.raridade] ?? "#aaa";
+        const danoNv = (n: number) => Math.floor(arma.damage * multiplicadorRefino(n));
+        const multTxt = (n: number) => `×${multiplicadorRefino(n).toFixed(2).replace(".", ",")}`;
+        const desconto = mestreFerreiro ? DESCONTO_REFINO : 0;
+        const degraus = Array.from({ length: MAX_REFINO }, (_, k) => MAX_REFINO - k).map(n => {
+          const feito = n <= nivel;
+          const prox = n === nivel + 1;
+          const c = custoRefino(arma.raridade, n - 1, desconto, NIVEL_MAX_DESCONTO_REFINO);
+          const custoTxt = feito ? "Feito" : c ? `${c.ouro}G · ${c.qtdMateriais}× tier ${c.tierMinimo}+` : "";
+          const tag = prox ? `<span style="color:#69db7c;">PRÓXIMO</span>` : !feito && c?.comDesconto ? `<span style="color:#ffd43b;">−${Math.round(DESCONTO_REFINO * 100)}%</span>` : "";
+          return `
+            <div class="ref-degrau${feito ? " feito" : ""}${prox ? " prox" : ""}">
+              <span class="ref-nivel">+${n}</span>
+              <span class="ref-degrau-txt"><span>Dano ${danoNv(n)} · ${multTxt(n)}</span><small>${custoTxt}</small></span>
+              <span class="ref-degrau-tag">${tag}</span>
+            </div>`;
+        }).join("");
+
+        let centro: string;
+        if (!custo) {
+          centro = `<span class="fer-nome" style="color:#ffd43b;">+${MAX_REFINO}</span>
+            <span style="font-size:0.9rem;color:#ffd43b;">Refino máximo · dano ${danoNv(nivel)}</span>`;
+        } else {
+          const temOuro = save.gold >= custo.ouro;
+          const semDesconto = custo.comDesconto ? custoRefino(arma.raridade, nivel)?.ouro : undefined;
+          const chipOuro = `<span class="ref-chip ${temOuro ? "ok" : "falta"}">${custo.ouro}G${semDesconto ? ` <s style="color:#888;">${semDesconto}G</s>` : ""}</span>`;
+          const chipsMat = materiais
+            ? Object.entries(materiais).map(([m, q]) => `<span class="ref-chip ok">${m} x${q}</span>`).join("")
+            : `<span class="ref-chip falta">Faltam materiais: ${custo.qtdMateriais}× tier ${custo.tierMinimo}+</span>`;
+          centro = `<span class="fer-nome" style="color:#ffd43b;">+${nivel} → +${custo.nivelAlvo}</span>
+            <span style="font-size:0.9rem;color:#69db7c;">Dano ${danoNv(nivel)} → ${danoNv(custo.nivelAlvo)} (+${danoNv(custo.nivelAlvo) - danoNv(nivel)})</span>
+            <div class="ref-chips">${chipOuro}${chipsMat}</div>
+            <button class="tl-btn primario fer-forjar" id="btn-refinar" ${pode ? "" : "disabled"}>[F] Refinar +${custo.nivelAlvo}</button>`;
+        }
+        const traco = pode ? "#ffd43b" : "#555";
+        const local = arma.name === loadout.arma ? " · NO LOADOUT" : "";
+        const carrossel = planosRefino.map((p, i) => {
+          const c = COR_RARIDADE[p.arma.raridade] ?? "#aaa";
+          const estado = !p.custo ? `<span style="color:#ffd43b;">Máximo</span>` : p.pode ? `<span style="color:#69db7c;">Pode refinar</span>`
+            : !p.materiais ? `<span style="color:#ff8787;">Faltam materiais</span>` : `<span style="color:#ff8787;">Falta Ouro</span>`;
+          const pips = Array.from({ length: MAX_REFINO }, (_, k) => `<span style="${k < p.nivel ? "background:#ffd43b;" : ""}"></span>`).join("");
+          return `
+            <button class="fer-card${i === ferreiroRefinoIdx ? " sel" : ""}" data-refino-idx="${i}" style="${i === ferreiroRefinoIdx ? `border-color:${c};` : ""}">
+              <span class="fer-card-faixa" style="background:${c};"></span>
+              <span class="fer-card-tipo">${p.arma.name === loadout.arma ? "No loadout" : (NOME_RAR[p.arma.raridade] ?? p.arma.raridade)}</span>
+              <span class="fer-card-nome" style="color:${c};">${p.arma.name}</span>
+              <span class="ref-pips">${pips}</span>
+              <span class="fer-card-estado">${estado}</span>
+            </button>`;
+        }).join("");
+
+        html += `
+          <div class="fer-bancada">
+            <div class="fer-mats">
+              <span class="tl-rotulo">Escada de refino</span>
+              ${degraus}
+            </div>
+            <div class="fer-centro">
+              <svg class="fer-bigorna" width="220" height="130" viewBox="0 0 220 130" aria-hidden="true">
+                <path d="M18 22 H170 Q196 22 204 42 H150 V60 H128 L140 84 H164 V104 H56 V84 H80 L92 60 H62 V46 Q30 46 18 22 Z" fill="#111" stroke="${traco}" stroke-width="3" stroke-linejoin="round"></path>
+                <rect x="40" y="104" width="140" height="10" fill="#111" stroke="${traco}" stroke-width="3"></rect>
+                ${pode ? `<g fill="#ffd43b"><rect x="98" y="6" width="4" height="4"></rect><rect x="116" y="0" width="4" height="4"></rect><rect x="132" y="8" width="4" height="4"></rect></g>` : ""}
+              </svg>
+              ${centro}
+            </div>
+            <div class="fer-resultado" style="border-color:${cor};">
+              <span class="tl-rotulo" style="color:${cor};">Arma · ${(NOME_RAR[arma.raridade] ?? arma.raridade).toUpperCase()}${local}</span>
+              <span class="fer-nome" style="color:${cor};">${nomeComRefino(arma.name, nivel)}</span>
+              ${arma.exclusivaDe ? `<div>${tagExclusiva(arma.exclusivaDe)}</div>` : ""}
+              <p class="moc-desc">${arma.description}</p>
+              <div class="fer-stats"><b>${arma.damage}</b> dano base · FOR ${arma.scaling.strength} / DES ${arma.scaling.dexterity} / INT ${arma.scaling.intelligence}${arma.scaling.luck ? ` / SOR ${arma.scaling.luck}` : ""}</div>
+              <span style="font-size:0.8rem;color:#aaa;border-top:1px dashed #333;padding-top:10px;line-height:1.5;">Cada refino dá +${Math.round(BONUS_POR_REFINO * 100)}% de dano. Usa primeiro materiais que não servem em receitas; essências de chefe nunca são gastas.${mestreFerreiro ? `<br><span style="color:#ffd43b;">Mestre Ferreiro: −${Math.round(DESCONTO_REFINO * 100)}% até +${NIVEL_MAX_DESCONTO_REFINO}.</span>` : ""}</span>
+              <span style="font-size:0.8rem;color:#ff8787;margin-top:auto;">Se a arma for perdida na morte, o refino vai junto.</span>
+            </div>
+          </div>
+          <div class="fer-carrossel-wrap">
+            <span class="tl-rotulo">Suas armas · [←→] trocar</span>
+            <div class="fer-carrossel" id="ref-carrossel">${carrossel}</div>
+          </div>`;
+      }
     }
 
     html += `
-        <div style="text-align: center; margin-top: 30px;">
-          <button class="btn-lobby" id="btn-voltar-ferreiro">Voltar ao Lobby</button>
-        </div>
-      </div>
-    `;
-
+        <div style="text-align:center;"><button class="btn-lobby tl-voltar" id="btn-voltar-ferreiro">Voltar ao Lobby</button></div>
+      </div>`;
     app.innerHTML = html;
 
-    document.getElementById("btn-aba-forjar")!.onclick = () => { ferreiroAba = "forjar"; render(); };
-    document.getElementById("btn-aba-refinar")!.onclick = () => { ferreiroAba = "refinar"; render(); };
+    const irAba = (aba: "forjar" | "refinar") => { ferreiroAba = aba; render(); };
+    document.getElementById("btn-aba-forjar")!.onclick = () => irAba("forjar");
+    document.getElementById("btn-aba-refinar")!.onclick = () => irAba("refinar");
     document.getElementById("btn-ferreiro-diario")!.onclick = () => abrirDiario("FERREIRO");
 
-    document.querySelectorAll<HTMLButtonElement>("[data-track-receita]").forEach((btn) => {
-      btn.onclick = () => {
-        const recNome = btn.dataset.trackReceita!;
-        alternarAlvoDeCaca("RECEITA", recNome);
-        render();
-      };
-    });
-
-    const limparAlvoSeForjado = (nomeForjado: string) => {
-      const atual = lerAlvoDeCaca();
-      if (atual?.tipo === "RECEITA" && atual.nome === nomeForjado) {
-        definirAlvoDeCaca(null);
-      }
+    const selecionarReceita = (i: number) => {
+      if (i < 0 || i >= receitas.length || i === ferreiroReceitaIdx) return;
+      ferreiroReceitaIdx = i; playSfx("hover"); render();
     };
-
-    const ligarBotao = (id: string, acao: () => void) => {
-      const btn = document.getElementById(id);
-      if (btn && !btn.hasAttribute("disabled")) btn.onclick = acao;
+    const forjar = () => {
+      if (!r || !pronta(r)) return;
+      if (consumirDrops(r.receita)) {
+        r.adicionar();
+        registrarItemVisto(r.nome);
+        const atual = lerAlvoDeCaca();
+        if (atual?.tipo === "RECEITA" && atual.nome === r.nome) definirAlvoDeCaca(null);
+        playSfx("hit");
+      }
+      render();
+    };
+    const rastrear = () => { if (r && !r.jaTem) { alternarAlvoDeCaca("RECEITA", r.nome); render(); } };
+    const selecionarArmaRefino = (i: number) => {
+      if (i < 0 || i >= planosRefino.length || i === ferreiroRefinoIdx) return;
+      ferreiroRefinoIdx = i; playSfx("hover"); render();
+    };
+    const refinar = () => {
+      const plano = planosRefino[ferreiroRefinoIdx];
+      if (!plano?.pode || !plano.custo || !plano.materiais) return;
+      const { arma, custo, materiais } = plano;
+      if (lerSave().gold < custo.ouro) return;
+      if (!consumirDrops(materiais)) { render(); return; }
+      gastarGold(custo.ouro);
+      definirRefino(arma.name, custo.nivelAlvo);
+      if (custo.nivelAlvo >= NIVEL_MESTRE_FERREIRO && !temFlag(FLAG_MESTRE_FERREIRO)) desbloquearFlag(FLAG_MESTRE_FERREIRO);
+      playSfx("hit");
+      render();
     };
 
     if (ferreiroAba === "forjar") {
-      craftableArmas.forEach((a, idx) => ligarBotao(`btn-craft-arma-${idx}`, () => {
-        if (consumirDrops(a.receita!)) { adicionarArmaExtra(a.name); registrarItemVisto(a.name); limparAlvoSeForjado(a.name); }
-        render();
-      }));
-      craftableArmaduras.forEach((a, idx) => ligarBotao(`btn-craft-arm-${idx}`, () => {
-        if (consumirDrops(a.receita!)) { adicionarArmaduraExtra(a.name); registrarItemVisto(a.name); limparAlvoSeForjado(a.name); }
-        render();
-      }));
-      craftableAcessorios.forEach((a, idx) => ligarBotao(`btn-craft-acc-${idx}`, () => {
-        if (consumirDrops(a.receita!)) { adicionarAcessorioExtra(a.name); registrarItemVisto(a.name); limparAlvoSeForjado(a.name); }
-        render();
-      }));
+      document.querySelectorAll<HTMLElement>("[data-receita-idx]").forEach(el => { el.onclick = () => selecionarReceita(Number(el.dataset.receitaIdx)); });
+      const bF = document.getElementById("btn-forjar"); if (bF && !bF.hasAttribute("disabled")) bF.onclick = forjar;
+      const bR = document.getElementById("btn-rastrear"); if (bR) bR.onclick = rastrear;
+      manterScroll(document.getElementById("fer-carrossel"), "ferreiro", document.querySelector<HTMLElement>(".fer-card.sel"), "x");
     } else {
-      planosRefino.forEach((plano, idx) => ligarBotao(`btn-refinar-${idx}`, () => {
-        const { arma, custo, materiais } = plano;
-        if (!custo || !materiais) return;
-        if (lerSave().gold < custo.ouro) { alert("Ouro insuficiente!"); return; }
-        if (!consumirDrops(materiais)) { alert("Materiais insuficientes!"); render(); return; }
-        gastarGold(custo.ouro);
-        definirRefino(arma.name, custo.nivelAlvo);
-        playSfx("hit");
-        render();
-      }));
+      document.querySelectorAll<HTMLElement>("[data-refino-idx]").forEach(el => { el.onclick = () => selecionarArmaRefino(Number(el.dataset.refinoIdx)); });
+      const bRef = document.getElementById("btn-refinar"); if (bRef && !bRef.hasAttribute("disabled")) bRef.onclick = refinar;
+      manterScroll(document.getElementById("ref-carrossel"), "refino", document.querySelector<HTMLElement>("#ref-carrossel .fer-card.sel"), "x");
     }
 
     document.getElementById("btn-voltar-ferreiro")!.onclick = () => { estadoAtual = "LOBBY"; render(); };
@@ -1716,45 +2063,72 @@ function render() {
       if (estadoAtual !== "FERREIRO") return;
       const k = e.key.toLowerCase();
       if (k === "d") { e.preventDefault(); abrirDiario("FERREIRO"); return; }
-      if (k === "1") { ferreiroAba = "forjar"; render(); return; }
-      if (k === "2") { ferreiroAba = "refinar"; render(); return; }
-      if (k === "escape") { estadoAtual = "LOBBY"; render(); }
+      if (k === "1") { irAba("forjar"); return; }
+      if (k === "2") { irAba("refinar"); return; }
+      if (k === "escape") { estadoAtual = "LOBBY"; render(); return; }
+      if (ferreiroAba === "refinar") {
+        if (k === "arrowright") { e.preventDefault(); selecionarArmaRefino(ferreiroRefinoIdx + 1); return; }
+        if (k === "arrowleft") { e.preventDefault(); selecionarArmaRefino(ferreiroRefinoIdx - 1); return; }
+        if (k === "f") refinar();
+        return;
+      }
+      if (k === "arrowright") { e.preventDefault(); selecionarReceita(ferreiroReceitaIdx + 1); return; }
+      if (k === "arrowleft") { e.preventDefault(); selecionarReceita(ferreiroReceitaIdx - 1); return; }
+      if (k === "f") { forjar(); return; }
+      if (k === "r") { rastrear(); }
     };
     return;
   }
 
   if (estadoAtual === "MARCOS") {
-    const save = lerSave();
-    const maxFloor = save.andarMaxAlcancado;
-    let html = `<h2>Marcos Alcançados</h2><div style="text-align:left; color:#ccc; max-width:600px; margin: 0 auto;">`;
+    const marcos = marcosDoJogo(lerSave());
+    if (marcoSelIdx < 0 || marcoSelIdx >= marcos.length) marcoSelIdx = Math.max(0, marcos.findIndex(m => !m.ok));
+    const COLS = 3;
+    const medalhas = marcos.map((m, i) => {
+      const cor = m.ok ? "#ffd43b" : m.pct > 0 ? "#fff" : "#666";
+      return `
+        <button class="mar-medalha${i === marcoSelIdx ? " sel" : ""}${m.ok ? " ok" : ""}" data-marco-idx="${i}">
+          <svg width="48" height="48" viewBox="0 0 44 44" aria-hidden="true"><polygon points="22,3 39,13 39,31 22,41 5,31 5,13" fill="${m.ok ? "#1f1a05" : "none"}" stroke="${cor}" stroke-width="2"></polygon><text x="22" y="27" text-anchor="middle" font-size="13" fill="${cor}" font-family="Geist Pixel, monospace">${i + 1}</text></svg>
+          <span class="mar-nome" style="color:${cor};">${m.nome}</span>
+          <span class="mar-estado">${m.ok ? "Alcançado" : m.pct > 0 ? `${m.pct}%` : "Em aberto"}</span>
+        </button>`;
+    }).join("");
+    const m = marcos[marcoSelIdx]!;
+    const total = marcos.filter(x => x.ok).length;
 
-    html += `<div style="margin-bottom:15px; padding:10px; border:1px solid ${maxFloor >= 5 ? '#ffd700' : '#444'}; border-radius: 8px;">
-      <h3 style="color:${maxFloor >= 5 ? '#ffd700' : '#777'}">Marco 1 (Andar 5) - ${maxFloor >= 5 ? 'Desbloqueado!' : 'Bloqueado'}</h3>
-      <p>Libera 1 espaço adicional de acessório no loadout (2 espaços).</p>
-    </div>`;
+    app.innerHTML = `
+      <div class="tl-tela">
+        <div class="tl-cab">
+          <h2 class="tl-titulo">Marcos <span style="font-size:1.2rem;color:#ffd43b;">${total}/${marcos.length}</span></h2>
+          <span class="tl-dica">[←↑↓→] escolher · [Esc] voltar</span>
+        </div>
+        <div class="mar-grade">
+          <div class="mar-medalhas">${medalhas}</div>
+          <div class="mar-detalhe">
+            <span class="tl-rotulo" style="color:${m.ok ? "#69db7c" : "#888"};">Marco ${marcoSelIdx + 1} · ${m.ok ? "Alcançado" : "Em aberto"}</span>
+            <span class="mar-titulo">${m.nome}</span>
+            <div style="display:flex;flex-direction:column;gap:4px;"><span class="tl-rotulo">Condição</span><span class="mar-txt">${m.cond}</span></div>
+            <div style="display:flex;flex-direction:column;gap:6px;"><span class="tl-rotulo">Progresso</span><div class="tl-barra"><div style="width:${m.pct}%;"></div></div><span style="font-size:0.85rem;color:#bbb;">${m.prog}</span></div>
+            <div style="display:flex;flex-direction:column;gap:4px;border-top:1px dashed #333;padding-top:14px;"><span class="tl-rotulo">Recompensa</span><span class="mar-txt" style="color:#69db7c;">${m.rec}</span></div>
+            <span style="font-size:0.8rem;color:#888;line-height:1.5;margin-top:auto;">${m.dica}</span>
+          </div>
+        </div>
+        <div style="text-align:center;"><button class="btn-lobby tl-voltar" id="btn-voltar-marcos">Voltar ao Lobby</button></div>
+      </div>`;
 
-    html += `<div style="margin-bottom:15px; padding:10px; border:1px solid ${maxFloor >= 7 ? '#ffd700' : '#444'}; border-radius: 8px;">
-      <h3 style="color:${maxFloor >= 7 ? '#ffd700' : '#777'}">Marco 2 (Andar 7) - ${maxFloor >= 7 ? 'Desbloqueado!' : 'Bloqueado'}</h3>
-      <p>Libera o Espaço Seguro no loadout. O item Seguro não é perdido se você morrer antes do andar 7.</p>
-    </div>`;
-
-    html += `<div style="margin-bottom:15px; padding:10px; border:1px solid ${maxFloor >= 10 ? '#ffd700' : '#444'}; border-radius: 8px;">
-      <h3 style="color:${maxFloor >= 10 ? '#ffd700' : '#777'}">Marco 3 (Andar 10) - ${maxFloor >= 10 ? 'Desbloqueado!' : 'Bloqueado'}</h3>
-      <p>Libera o 3º espaço de acessório no loadout (3 espaços).</p>
-    </div>`;
-
-    html += `<div style="margin-bottom:15px; padding:10px; border:1px solid ${temFlag('marco_10_parrys') ? '#ffd700' : '#444'}; border-radius: 8px;">
-      <h3 style="color:${temFlag('marco_10_parrys') ? '#ffd700' : '#777'}">Marco 4 (Mestre do Parry) - ${temFlag('marco_10_parrys') ? 'Desbloqueado!' : 'Bloqueado'}</h3>
-      <p>Condição: Atinja uma streak de 10 parrys seguidos.<br>Recompensa: +3 de Destreza permanente em qualquer classe.</p>
-    </div>`;
-
-    html += `</div>
-      <div style="margin-top:20px; text-align: center;">
-        <button class="btn-lobby" id="btn-voltar-marcos" style="padding: 10px 20px;">Voltar ao Lobby</button>
-      </div>
-    `;
-    app.innerHTML = html;
+    const selecionar = (i: number) => {
+      if (i < 0 || i >= marcos.length || i === marcoSelIdx) return;
+      marcoSelIdx = i; playSfx("hover"); render();
+    };
+    document.querySelectorAll<HTMLElement>("[data-marco-idx]").forEach(el => { el.onclick = () => selecionar(Number(el.dataset.marcoIdx)); });
     document.getElementById("btn-voltar-marcos")!.onclick = () => { estadoAtual = "LOBBY"; render(); };
+    window.onkeydown = (e) => {
+      if (estadoAtual !== "MARCOS") return;
+      const k = e.key.toLowerCase();
+      const passo = k === "arrowright" || k === "d" ? 1 : k === "arrowleft" || k === "a" ? -1 : k === "arrowdown" || k === "s" ? COLS : k === "arrowup" || k === "w" ? -COLS : 0;
+      if (passo) { e.preventDefault(); selecionar(marcoSelIdx + passo); return; }
+      if (k === "escape") { estadoAtual = "LOBBY"; render(); }
+    };
     return;
   }
 
@@ -1781,12 +2155,25 @@ function render() {
         .filter(a => (saveFastTravel.historicoAndares?.[a] ?? 0) >= 10 && a > 1)
         .sort((a, b) => b - a);
 
-      if (andaresDisponiveis.length > 0) {
-        estadoAtual = "FAST_TRAVEL";
-        render();
-      } else {
-        iniciarExploracaoBase();
+      const prosseguir = () => {
+        if (andaresDisponiveis.length > 0) {
+          estadoAtual = "FAST_TRAVEL";
+          render();
+        } else {
+          iniciarExploracaoBase();
+        }
+      };
+
+      // Marco Desbravador: começa a run escolhendo 1 carta de habilidade
+      if (temDesbravador(saveFastTravel)) {
+        cartaInicialDesbravador = true;
+        skillsPendenteDeEscolha = 1;
+        opcoesHabilidadesAtuais = [];
+        (jogador as any)._afterLevelUpAction = () => { cartaInicialDesbravador = false; prosseguir(); };
+        irParaTelaLevelUp();
+        return;
       }
+      prosseguir();
     };
 
     const renderClasses = () => {
@@ -2342,7 +2729,8 @@ function render() {
   const isCombat = estadoAtual === "BATALHA";
   jogador.emCombate = isCombat;
   const titleText = `${expedicaoAtiva.nome} — Andar ${andarAtual}`;
-  mainPanelHTML += `<div class="floor-title" style="color: ${expedicaoAtiva.corTema};">${titleText}</div>`;
+  const seloDif = dificuldadeAtiva > 0 ? `<div class="selo-dif-linha"><span class="selo-dif" style="color:${difAtiva().cor};border-color:${difAtiva().cor};">${difAtiva().nome}</span></div>` : "";
+  mainPanelHTML += `<div class="floor-title" style="color: ${expedicaoAtiva.corTema};">${titleText}</div>${seloDif}`;
   mainPanelHTML += renderBadgeClimaHTML(jogador, isCombat);
 
   mainPanelHTML += `<div class="main-content-box" style="border-color: ${expedicaoAtiva.corTema};">`;
@@ -2573,6 +2961,12 @@ function iniciarNovaRun() {
   registrarExpedicaoVisitada(expedicaoAtiva.id);
   raioNegroStack = 0;
   setParryWindowBonus(0);
+  const saveMarcos = lerSave();
+  enemy.multDanoContraChefes = temCacadorDeChefes(saveMarcos) ? 1 + BONUS_DANO_CHEFES : 1;
+  setMultJanelaDourada(temIntocavel(saveMarcos) ? MULT_JANELA_INTOCAVEL : 1);
+  rerrolagensCartasRestantes = temEnciclopediaViva(saveMarcos) ? 1 : 0;
+  cartaInicialDesbravador = false;
+  danoNoChefeFinal = false;
   furiaPenalidade = false;
   furiaPenalidadeAtiva = false;
   furiaSkipouPrimeiroTurno = false;
@@ -2630,8 +3024,9 @@ function avancarSala() {
 /** XP/ouro do inimigo vêm dos atributos-base (sem a escala de andar) — ver balance.ts. */
 function aplicarRecompensa(ini: enemy, atkBase: number, hpBase: number) {
   const r = recompensaInimigo(atkBase, hpBase, andarAtual);
-  ini.xpReward = r.xp;
-  ini.goldReward = r.ouro;
+  const dif = difAtiva();
+  ini.xpReward = Math.floor(r.xp * dif.xp);
+  ini.goldReward = Math.floor(r.ouro * dif.ouro);
 }
 
 function gerarInimigos() {
@@ -2642,6 +3037,7 @@ function gerarInimigos() {
   clearCombatLog();
   if (salaAtual === 7) {
     playMusic("boss");
+    danoNoChefeFinal = false;
     const lista = getBossesPorAndar()[andarAtual];
     if (lista) {
       const bossName = lista[Math.floor(Math.random() * lista.length)]!;
@@ -2651,18 +3047,18 @@ function gerarInimigos() {
       const fatorEscalaHP = fatorVidaAndar(andarAtual);
       const atkBaseBoss = bossObj.attackPower * 1.3 * multiplicadorStatusInimigos;
       const hpBaseBoss = bossObj.life * 2.0 * multiplicadorStatusInimigos;
-      const finalATK = Math.floor(atkBaseBoss * fatorEscalaATK);
-      const finalHP = Math.floor(hpBaseBoss * fatorEscalaHP);
+      const finalATK = Math.floor(atkBaseBoss * fatorEscalaATK * difAtiva().ataque);
+      const finalHP = Math.floor(hpBaseBoss * fatorEscalaHP * difAtiva().vida);
 
       const boss = new enemy(bossName, finalATK, finalHP, true);
       aplicarRecompensa(boss, atkBaseBoss, hpBaseBoss);
       inimigosAtuais.push(boss);
-      registrarMonstroVisto(bossName);
+      registrarMonstroNoDiario(bossName);
 
       const escoltas = inicializarBossNoCombate(boss, jogador, (nomeEscolta, multAtk, multHp) => {
         const escATK = Math.max(10, Math.floor(finalATK * multAtk));
         const escHP = Math.max(25, Math.floor(finalHP * multHp));
-        registrarMonstroVisto(nomeEscolta);
+        registrarMonstroNoDiario(nomeEscolta);
         const escolta = new enemy(nomeEscolta, escATK, escHP, false);
         aplicarRecompensa(escolta, atkBaseBoss * multAtk, hpBaseBoss * multHp);
         return escolta;
@@ -2686,14 +3082,14 @@ function gerarInimigos() {
       const atkBase = obj.attackPower * multiplicadorStatusInimigos * eliteMultATK;
       const hpBase = obj.life * multiplicadorStatusInimigos * eliteMultHP;
 
-      const finalATK = Math.floor(atkBase * fatorAtaqueAndar(andarAtual));
-      const finalHP = Math.floor(hpBase * fatorVidaAndar(andarAtual));
+      const finalATK = Math.floor(atkBase * fatorAtaqueAndar(andarAtual) * difAtiva().ataque);
+      const finalHP = Math.floor(hpBase * fatorVidaAndar(andarAtual) * difAtiva().vida);
 
       const novoInimigo = new enemy(monstro, finalATK, finalHP, false);
       aplicarRecompensa(novoInimigo, atkBase, hpBase);
       novoInimigo.isElite = combateAtualIsElite;
       inimigosAtuais.push(novoInimigo);
-      registrarMonstroVisto(monstro);
+      registrarMonstroNoDiario(monstro);
     }
   }
 
@@ -2860,7 +3256,9 @@ function menuBatalhaPrincipal(inicioDeNovoTurno: boolean = true) {
   garantirIntencoes();
 
   if (inicioDeNovoTurno) {
+    const vidaAntesCondicoes = jogador.life;
     jogador.processarCondicoesInicioTurno();
+    if (jogador.life < vidaAntesCondicoes && emChefeFinal()) danoNoChefeFinal = true;
     if (jogador.life <= 0) {
       menuBatalhaPrincipal(false);
       return;
@@ -4400,6 +4798,7 @@ function aplicarGolpeDaFila(golpe: FilaAtaqueInimigo, partes: ResultadoParry[], 
   if (bastiaoAtivo) danoFinal = Math.floor(danoFinal * 0.90);
   danoFinal = Math.max(1, danoFinal);
   jogador.life -= danoFinal;
+  if (danoFinal > 0 && emChefeFinal()) danoNoChefeFinal = true;
   runStats.danoRecebido += danoFinal;
   resumo.danoTotal += danoFinal;
 
@@ -4800,7 +5199,7 @@ function eventoBauRandom() {
   jogador.emCombate = false;
   registrarAvancoSalaClima(jogador, false);
   estadoAtual = "EVENTO_RECOMPENSA";
-  const bau = listaBaus[bauDaSalaTesouro(andarEfetivoLoot(andarAtual, multiplicadorDificuldade), jogador.luck)];
+  const bau = listaBaus[bauDaSalaTesouro(andarLoot(), jogador.luck)];
   const recompensa = abrirBau(bau, jogador, tetoLootExpedicao(expedicaoAtiva.id));
   let carta: CartaRecompensa;
   if (recompensa.tipo === "arma") {
@@ -5078,8 +5477,8 @@ function vencerBatalha() {
 
   // Salas de Elite rendem +50% de XP e Ouro de sala
   const multRecompensaElite = combateAtualIsElite && salaAtual !== 7 ? 1.5 : 1.0;
-  const xpBonusSala = Math.floor(((andarAtual * andarAtual * 20) + (salaAtual * andarAtual * 5)) * multiplicadorDificuldade * multRecompensaElite);
-  const goldSala = Math.floor(((andarAtual * 5) + salaAtual) * multiplicadorDificuldade * jogador.goldMultiplier * multRecompensaElite);
+  const xpBonusSala = Math.floor(((andarAtual * andarAtual * 20) + (salaAtual * andarAtual * 5)) * multiplicadorDificuldade * multRecompensaElite * difAtiva().xp);
+  const goldSala = Math.floor(((andarAtual * 5) + salaAtual) * multiplicadorDificuldade * jogador.goldMultiplier * multRecompensaElite * difAtiva().ouro);
   jogador.experience += xpBonusSala;
   jogador.gold += goldSala;
 
@@ -5099,7 +5498,7 @@ function vencerBatalha() {
       desbloquearFlag("necromante_unlock");
     }
 
-    const bau = bauDoAndar(andarAtual, multiplicadorDificuldade);
+    const bau = bauDoAndar(andarAtual + difAtiva().bonusLoot, multiplicadorDificuldade);
     bauRecompensaNome = bau.nome;
     const recompensa = abrirBau(bau, jogador, tetoLootExpedicao(expedicaoAtiva.id));
 
@@ -5116,8 +5515,25 @@ function vencerBatalha() {
     mensagemExclusiva = rolarRecompensaExclusiva(andarAtual >= 10 ? 0.35 : andarAtual >= 7 ? 0.10 : 0);
 
     if (andarAtual >= 10) {
-      registrarExpedicaoConcluida(expedicaoAtiva.id);
-      if (expedicaoAtiva.id === "ancient_dungeon" && multiplicadorDificuldade >= 1.5 && jogador.dexterity >= 20) {
+      const saveAntes = lerSave();
+      const novaDificuldade = registrarExpedicaoConcluida(expedicaoAtiva.id, dificuldadeAtiva, DIFICULDADE_MAX);
+      if (novaDificuldade) {
+        const prox = infoDificuldade(dificuldadeAtiva + 1);
+        pushCombatLog(`* 🔓 Dificuldade ${prox.nome} liberada em ${expedicaoAtiva.nome}! Escolha no cartaz da expedição.`);
+      }
+      const totalChefes = registrarChefeFinalDerrotado();
+      const saveDepois = lerSave();
+      if (!temDesbravador(saveAntes) && temDesbravador(saveDepois)) {
+        anunciarMarco("Desbravador", "Nas próximas runs você começa escolhendo 1 carta de habilidade.");
+      }
+      if (totalChefes === META_CHEFES_FINAIS) {
+        anunciarMarco("Caçador de Chefes", `+${Math.round(BONUS_DANO_CHEFES * 100)}% de dano contra chefes, a partir da próxima run.`);
+      }
+      if (!danoNoChefeFinal && !temIntocavel(saveDepois)) {
+        desbloquearFlag(FLAG_INTOCAVEL);
+        anunciarMarco("Intocável", `Janela dourada da defesa ativa ${Math.round((MULT_JANELA_INTOCAVEL - 1) * 100)}% maior, a partir da próxima run.`);
+      }
+      if (expedicaoAtiva.id === "ancient_dungeon" && dificuldadeAtiva >= 1 && jogador.dexterity >= 20) {
         desbloquearFlag("EXP_1_HARD_DEX_20");
       }
       (jogador as any)._expedicaoConcluidaMsg = `🎉 EXPEDIÇÃO CONCLUÍDA! Você derrotou o Boss Final e abriu um ${bau.nome}!<br>`;
@@ -5136,7 +5552,7 @@ function vencerBatalha() {
 
   // ELITE: baú garantido (Raro nos primeiros andares, chance/garantia de Épico nos andares profundos)
   if (combateAtualIsElite) {
-    const bauElite = listaBaus[bauDaElite(andarEfetivoLoot(andarAtual, multiplicadorDificuldade))];
+    const bauElite = listaBaus[bauDaElite(andarLoot())];
     bauRecompensaNome = `${bauElite.nome} garantido`;
     const recompensaElite = abrirBau(bauElite, jogador, tetoLootExpedicao(expedicaoAtiva.id));
     if (recompensaElite.tipo === "arma") {
@@ -5160,7 +5576,7 @@ function vencerBatalha() {
   const roll = Math.random();
 
   if (roll < chanceArma) {
-    const raridadeEscolhida = raridadeArmaSolta(andarEfetivoLoot(andarAtual, multiplicadorDificuldade), combateAtualIsElite);
+    const raridadeEscolhida = raridadeArmaSolta(andarLoot(), combateAtualIsElite);
     const armasFiltradas = Object.values(listaArmas).filter(
       a => a.raridade === raridadeEscolhida && a.name !== "Espada Quebrada" && !a.exclusivaDe
     );
@@ -5615,6 +6031,7 @@ function processarPosResumoBatalha() {
   const continuarAcao = () => {
     if (hasLoot) {
       const selos: { txt: string; cor: string }[] = [];
+      marcosRecemAlcancados.splice(0).forEach(nome => selos.push({ txt: `🏅 MARCO: ${nome}`, cor: "#ffd43b" }));
       if ((jogador as any)._expedicaoConcluidaMsg) {
         selos.push({ txt: "🏆 EXPEDIÇÃO CONCLUÍDA", cor: "#fcc419" });
         (jogador as any)._expedicaoConcluidaMsg = "";
@@ -5690,12 +6107,7 @@ function itensLobby(save: SaveData): ItemLobby[] {
     Object.values(listaAcessorios).filter(a => a.receita && !save.acessoriosExtras.includes(a.name) && pode(a.receita)).length;
   const materiais = Object.values(drops).reduce((t, n) => t + n, 0);
 
-  const marcos = [
-    { ok: save.andarMaxAlcancado >= 5, txt: "alcance o Andar 5" },
-    { ok: save.andarMaxAlcancado >= 7, txt: "alcance o Andar 7" },
-    { ok: save.andarMaxAlcancado >= 10, txt: "alcance o Andar 10" },
-    { ok: (save.flags ?? []).includes("marco_10_parrys"), txt: "faça 10 parrys seguidos" },
-  ];
+  const marcos = marcosDoJogo(save).map(m => ({ ok: m.ok, txt: m.nome }));
   const marcosOk = marcos.filter(m => m.ok).length;
   const proxMarco = marcos.find(m => !m.ok);
 
@@ -5731,6 +6143,7 @@ function renderLobbyHTML(): string {
   const recorde = Math.min(exp.andares, concluidas.includes(exp.id) ? exp.andares : (save.andarMaxPorExpedicao?.[exp.id] ?? 0));
   const ultima = save.ultimaExpedicao?.id === exp.id ? save.ultimaExpedicao : undefined;
   const estrelas = Math.min(3, Math.max(1, Math.round(exp.dificuldadeBase)));
+  const difLobby = lerDificuldadeEscolhida(exp.id, DIFICULDADE_MAX);
   const situacao = ultima
     ? ultima.resultado === "MORTE" ? `Você morreu no Andar ${ultima.andar} de ${exp.andares}.`
       : ultima.resultado === "VITÓRIA" ? "Você concluiu esta expedição."
@@ -5768,7 +6181,7 @@ function renderLobbyHTML(): string {
         <div class="lb-status">
           <span>Ouro <b style="color:#ffd43b;">${save.gold.toLocaleString("pt-BR")}G</b></span>
           <span>Andar máx <b>${save.andarMaxAlcancado}</b></span>
-          <span>Expedições <b style="color:#69db7c;">${concluidas.length}/${total}</b></span>
+          <span>Expedições <b style="color:#69db7c;">${new Set(concluidas).size}/${total}</b></span>
           <span>Materiais <b style="color:#ff922b;">${materiais}</b></span>
         </div>
       </div>
@@ -5776,7 +6189,7 @@ function renderLobbyHTML(): string {
         <div class="lb-exp" id="lb-exp" style="--cor:${exp.corTema};">
           <span class="lb-rotulo" style="color:#ffd43b;">[1] PRÓXIMA EXPEDIÇÃO</span>
           <span class="lb-exp-nome" style="color:${exp.corTema};">${exp.nome}</span>
-          <span class="lb-exp-sit">${situacao} Dificuldade <span style="color:#ffd43b;">${"★".repeat(estrelas)}${"☆".repeat(3 - estrelas)}</span></span>
+          <span class="lb-exp-sit">${situacao} Dificuldade <span style="color:#ffd43b;">${"★".repeat(estrelas)}${"☆".repeat(3 - estrelas)}</span>${difLobby > 0 ? ` · Modo <span style="color:${infoDificuldade(difLobby).cor};">${infoDificuldade(difLobby).nome}</span>` : ""}</span>
           <span class="lb-barra">${barra}</span>
           <span class="lb-exp-rec">Recorde nesta expedição: Andar ${recorde} de ${exp.andares}</span>
           <span class="lb-exp-info">Último loadout: ${partesLoadout.join(" · ")}${pocoes ? ` · ${plural2(pocoes, "consumível guardado", "consumíveis guardados")}` : ""}<br>${outras.length ? `Outras expedições: ${outras.join(" · ")}` : ""}</span>
@@ -5796,10 +6209,7 @@ function plural2(n: number, s: string, p: string): string {
 }
 
 function prepararExpedicaoLobby() {
-  const exp = proximaExpedicaoLobby(lerSave());
-  expedicaoAtiva = exp;
-  multiplicadorDificuldade = exp.dificuldadeBase;
-  multiplicadorStatusInimigos = exp.escalaInimigos;
+  definirExpedicao(proximaExpedicaoLobby(lerSave()));
   iniciarNovaRun();
 }
 
@@ -5952,8 +6362,8 @@ function renderLevelUpHTML(): string {
       <div class="lvl-cab">
         <img src="sprites/Rogue-Text-LevelUp-Icon.gif" class="lvl-icone" alt="">
         <div style="flex:1;">
-          <div class="lvl-titulo">Nível ${jogador.level}!</div>
-          <div class="lvl-sub">${jogador.classe || "Herói"}${g.niveis > 1 ? ` · subiu ${g.niveis} níveis` : ""} · veja como cada escolha muda sua ficha</div>
+          <div class="lvl-titulo">${cartaInicialDesbravador ? "Carta do Desbravador" : `Nível ${jogador.level}!`}</div>
+          <div class="lvl-sub">${cartaInicialDesbravador ? `${jogador.classe || "Herói"} · marco Desbravador: escolha 1 habilidade para começar a run` : `${jogador.classe || "Herói"}${g.niveis > 1 ? ` · subiu ${g.niveis} níveis` : ""} · veja como cada escolha muda sua ficha`}</div>
         </div>
         <div class="lvl-pend">Pendentes: ${pend.join(" · ") || "nenhum"}</div>
       </div>
@@ -5965,13 +6375,13 @@ function renderLevelUpHTML(): string {
           ${atributos}
         </div>
         <div class="lvl-skills">
-          <div class="lvl-rotulo" style="color:#4dabf7;">NOVA HABILIDADE${temSkill ? " · ESCOLHA 1" : ""}</div>
+          <div class="lvl-rotulo" style="color:#4dabf7;display:flex;justify-content:space-between;align-items:center;gap:8px;">NOVA HABILIDADE${temSkill ? " · ESCOLHA 1" : ""}${temSkill && rerrolagensCartasRestantes > 0 ? `<button class="tl-btn" id="lvl-rerrolar" title="Marco Enciclopédia Viva" style="font-size:0.75rem;padding:4px 10px;">[X] Rerrolar cartas (${rerrolagensCartasRestantes})</button>` : ""}</div>
           ${skills}
           <div class="lvl-resumo ${faltam.length ? "falta" : ""}" id="lvl-resumo">${resumo}</div>
         </div>
       </div>
       <div class="inv-rodape">
-        <span style="color:#888;">${temSkill ? "[1–3] habilidade · " : ""}${temPonto ? "[Q W E R T] +1 · [Shift] −1 · " : ""}[Enter] confirmar</span>
+        <span style="color:#888;">${temSkill ? "[1–3] habilidade · " : ""}${temSkill && rerrolagensCartasRestantes > 0 ? "[X] rerrolar · " : ""}${temPonto ? "[Q W E R T] +1 · [Shift] −1 · " : ""}[Enter] confirmar</span>
         <button class="action-btn-styled lvl-confirmar ${faltam.length ? "off" : ""}" id="lvl-confirmar"><span class="key-hint">(Enter)</span> Confirmar nível ${jogador.level}</button>
       </div>
     </div>`;
@@ -6014,6 +6424,26 @@ function ligarCliquesLevelUp() {
   });
   const btn = document.getElementById("lvl-confirmar");
   if (btn) btn.onclick = () => confirmarLevelUp();
+  const rerrolar = document.getElementById("lvl-rerrolar");
+  if (rerrolar) rerrolar.onclick = () => rerrolarCartasLevelUp();
+}
+
+/** Marco Enciclopédia Viva: troca as 3 cartas de habilidade (1 vez por run). */
+function rerrolarCartasLevelUp() {
+  if (rerrolagensCartasRestantes <= 0 || skillsPendenteDeEscolha <= 0 || opcoesHabilidadesAtuais.length === 0) return;
+  const antigas = new Set(opcoesHabilidadesAtuais.map(h => h.nome));
+  let novas = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck);
+  // Tenta algumas vezes trazer cartas diferentes das que estavam na mesa
+  for (let t = 0; t < 6 && novas.every(h => antigas.has(h.nome)); t++) {
+    novas = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck);
+  }
+  if (novas.length === 0) return;
+  opcoesHabilidadesAtuais = novas;
+  rerrolagensCartasRestantes--;
+  lvlSkillSel = -1;
+  playSfx("hover");
+  pushCombatLog("* 📖 Enciclopédia Viva: cartas de habilidade rerroladas.");
+  atualizarPainelLevelUp();
 }
 
 function ligarTeclasLevelUp() {
@@ -6024,6 +6454,7 @@ function ligarTeclasLevelUp() {
     if (e.key === "Enter") { e.preventDefault(); confirmarLevelUp(); return; }
     const num = parseInt(e.key);
     if (num >= 1 && num <= 3) { selecionarSkillLevelUp(num - 1); return; }
+    if (e.key.toLowerCase() === "x") { rerrolarCartasLevelUp(); return; }
     const idxAtr = ATRIBUTOS_LEVEL_UP.findIndex(a => a.tecla === e.key.toUpperCase());
     if (idxAtr >= 0) alocarAtributoLevelUp(idxAtr, e.shiftKey ? -1 : 1);
   };

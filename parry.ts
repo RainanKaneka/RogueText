@@ -34,6 +34,9 @@ export let parryStreak = 0; // Quantos parrys PERFEITOS consecutivos o jogador a
 // Bônus de janela externo (ex: buff Velocidade = positivo, condição Lentidão = negativo)
 export let parryWindowBonus = 0;
 export function setParryWindowBonus(v: number) { parryWindowBonus = v; }
+/** Multiplicador da janela dourada (PERFEITO) da defesa ativa — marco Intocável. */
+export let multJanelaDourada = 1;
+export function setMultJanelaDourada(v: number) { multJanelaDourada = v; }
 
 /** Fração do dano que atravessa um Bloqueio Parcial. */
 export const FRACAO_DANO_PARCIAL = 0.5;
@@ -157,7 +160,7 @@ export function showParryBar(onResult: (resultados: ResultadoParry[]) => void, c
 
   function sortearZona() {
     speed = (BASE_SPEED + parryStreak * SPEED_INCREMENT) * multVel * perfil.velocidade;
-    const larguraPerfeito = Math.max(PERFEITO_MIN, PERFEITO_BASE - parryStreak * PERFEITO_DECREMENTO + parryWindowBonus * 0.25);
+    const larguraPerfeito = Math.max(PERFEITO_MIN, PERFEITO_BASE - parryStreak * PERFEITO_DECREMENTO + parryWindowBonus * 0.25) * multJanelaDourada;
     const larguraLateral = Math.max(LATERAL_MIN * perfil.multLateral, (LATERAL_BASE - parryStreak * LATERAL_DECREMENTO + parryWindowBonus * 0.4) * perfil.multLateral);
     const larguraTotal = larguraPerfeito + larguraLateral * 2;
     // Sempre deixa espaço antes da zona no sentido em que o cursor anda

@@ -146,3 +146,36 @@ export function bloqueioLoja(raridade: Raridade, andarMaxGeral: number, concluid
   if (raridade === "UNICA" && !concluidas.includes("shadow_realm")) return "Conclua o Reino das Trevas";
   return null;
 }
+
+// ---------- Dificuldades das expedições (ver dificuldades.md) ----------
+/** 0 Normal · 1 Desafiador · 2 Pesadelo · 3 Arcano · 4 Calamidade. Liberadas por expedição, uma de cada vez. */
+export type Dificuldade = 0 | 1 | 2 | 3 | 4;
+
+export interface InfoDificuldade {
+  nome: string;
+  cor: string;
+  /** Multiplicadores por cima da escala da expedição e do andar. */
+  vida: number;
+  ataque: number;
+  ouro: number;
+  xp: number;
+  /** Andares somados ao andar efetivo do loot. */
+  bonusLoot: number;
+  frase: string;
+}
+
+export const DIFICULDADES: readonly InfoDificuldade[] = [
+  { nome: "Normal", cor: "#bdbdbd", vida: 1, ataque: 1, ouro: 1, xp: 1, bonusLoot: 0, frase: "A expedição como ela é." },
+  { nome: "Desafiador", cor: "#69db7c", vida: 1.5, ataque: 1.25, ouro: 1.5, xp: 1.3, bonusLoot: 1, frase: "Os caçadores notaram você." },
+  { nome: "Pesadelo", cor: "#ff6b6b", vida: 2.6, ataque: 1.6, ouro: 2.2, xp: 1.6, bonusLoot: 2, frase: "A masmorra reage." },
+  { nome: "Arcano", cor: "#9b8cff", vida: 4.8, ataque: 2.1, ouro: 3.2, xp: 2.0, bonusLoot: 3, frase: "A realidade dobra." },
+  { nome: "Calamidade", cor: "#ffd43b", vida: 9, ataque: 2.8, ouro: 4.5, xp: 2.5, bonusLoot: 4, frase: "Fim do mundo." },
+];
+
+export const DIFICULDADE_MAX = (DIFICULDADES.length - 1) as Dificuldade;
+
+export const infoDificuldade = (d: number): InfoDificuldade =>
+  DIFICULDADES[Math.max(0, Math.min(DIFICULDADE_MAX, Math.floor(d)))]!;
+
+/** "×2,6" — multiplicador no formato do jogo. */
+export const formatarMult = (m: number): string => `×${String(Math.round(m * 100) / 100).replace(".", ",")}`;

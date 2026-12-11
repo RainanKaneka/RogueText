@@ -10,7 +10,7 @@
 import { playSfx } from "./music.js";
 import type { PadraoArenaEsquiva } from "./bossMechanics.js";
 import {
-  abrirOverlayDefesa, atrasoDeEntrada, cabecalhoDefesa, tremerOverlay, COR_RESULTADO,
+  abrirOverlayDefesa, atrasoDeEntrada, cabecalhoDefesa, tremerOverlay, COR_RESULTADO, multJanelaDourada,
   type ResultadoParry,
 } from "./parry.js";
 
@@ -399,28 +399,34 @@ function jogarSelo(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim:
 // 3. MIRA REFLEXA — [RAJADA ◎]
 // =================================================================
 
-const MIRA_L = 260;
-const MIRA_A = 160;
-const ANEL_MAX = 46;
-const ANEL_MIN = 10;
-const JANELA_DOURADA = 0.72; // fração da vida da mira a partir da qual o anel está no dourado
-const TOLERANCIA_TARDIA = 0.15;
+const MIRA_L = 280;
+const MIRA_A = 170;
+const ANEL_MAX = 70;
+const ANEL_MIN = 24; // o anel fecha no tamanho do alvo
+const RAIO_CLIQUE = 22; // raio clicável (coordenadas lógicas; ~35px na tela)
+const MARGEM_MIRA = 30;
+const DIST_MIN_MIRAS = 56; // miras vivas não nascem coladas umas nas outras
+const JANELA_DOURADA = 0.62; // fração da vida da mira a partir da qual o anel está no dourado
+/** Início da janela dourada, ampliada para trás pelo marco Intocável. */
+const inicioJanelaDourada = () => Math.max(0.3, 1 - (1 - JANELA_DOURADA) * multJanelaDourada);
+const TOLERANCIA_TARDIA = 0.30;
+const AVISO_MOUSE_MS = 1400; // aviso "use o mouse" antes da primeira mira
 
 interface Mira { x: number; y: number; nasce: number; vida: number; el: HTMLElement; anel: HTMLElement; resultado: ResultadoParry | null; }
 
 function jogarMira(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim: (r: ResultadoMinigame) => void) {
   const qtd = cfg.qtdAlvosFixo ?? (cfg.nivel === 2 ? 5 + Math.floor(Math.random() * 2) : cfg.nivel === 1 ? 4 : 3);
   const multVel = cfg.velMiraMult ?? 1;
-  const total = (2000 + Math.random() * 800) / multVel;
+  const total = (3400 + Math.random() * 800) / multVel;
   const intervalo = total / qtd;
-  const vida = Math.max(520, (intervalo * 1.55) / Math.sqrt(multVel));
+  const vida = Math.min(1900, Math.max(1250, intervalo * 1.9)) / Math.sqrt(multVel);
 
   overlay.innerHTML = `
     <div id="parry-container">
       ${cabecalhoDefesa(cfg.rotulo)}
-      <div id="parry-label" class="mg-instrucao">MIRA REFLEXA ◎ — clique no anel dourado</div>
+      <div id="parry-label" class="mg-instrucao">🖱 MIRA REFLEXA — clique com o MOUSE no anel dourado</div>
       <div class="mg-moldura" style="width:${(MIRA_L + 4) * ESCALA_MG}px; height:${(MIRA_A + 4) * ESCALA_MG}px;">
-        <div class="mg-arena mg-mira-area" id="mg-mira" style="width:${MIRA_L}px; height:${MIRA_A}px;"></div>
+        <div class="mg-arena mg-mira-area" id="mg-mira" style="width:${MIRA_L}px; height:${MIRA_A}px;"><div class="mg-mira-aviso" id="mg-mira-aviso">🖱<br>PEGUE O MOUSE!</div></div>
       </div>
       <div class="mg-pips" id="mg-pips">${Array.from({ length: qtd }, () => `<span>□</span>`).join(" ")}</div>
       <div id="parry-legend"><span class="perfeito">anel dourado = 0%</span> <span class="parcial">cedo/tarde = 50%</span> <span style="color:#ff6b6b;">expirou = 100%</span></div>
@@ -455,10 +461,16 @@ function jogarMira(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim:
   function criar(t: number) {
     const el = document.createElement("div");
     el.className = "mg-alvo";
-    el.innerHTML = `<span class="mg-anel"></span><span class="mg-mira-txt">[◎]</span>`;
+    el.innerHTML = `<span class="mg-anel"></span><span class="mg-mira-corpo">◎</span>`;
+    // Sorteia uma posição longe das miras ainda vivas
+    let x = 0, y = 0;
+    for (let tentativa = 0; tentativa < 12; tentativa++) {
+      x = MARGEM_MIRA + Math.random() * (MIRA_L - 2 * MARGEM_MIRA);
+      y = MARGEM_MIRA + Math.random() * (MIRA_A - 2 * MARGEM_MIRA);
+      if (miras.every(o => o.resultado || Math.hypot(o.x - x, o.y - y) >= DIST_MIN_MIRAS)) break;
+    }
     const m: Mira = {
-      x: 22 + Math.random() * (MIRA_L - 44),
-      y: 22 + Math.random() * (MIRA_A - 44),
+      x, y,
       nasce: t, vida, el, anel: el.querySelector<HTMLElement>(".mg-anel")!, resultado: null,
     };
     el.style.left = `${m.x}px`;
@@ -480,16 +492,20 @@ function jogarMira(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim:
     const alvo = miras
       .filter(m => !m.resultado)
       .map(m => ({ m, d: Math.hypot(m.x - px, m.y - py) }))
-      .filter(x => x.d <= 18)
+      .filter(x => x.d <= RAIO_CLIQUE)
       .sort((a, b) => a.d - b.d)[0]?.m;
     if (!alvo) return;
     const fase = (agora - alvo.nasce) / alvo.vida;
-    resolver(alvo, fase >= JANELA_DOURADA && fase <= 1 ? "PERFEITO" : "PARCIAL");
+    resolver(alvo, fase >= inicioJanelaDourada() && fase <= 1 ? "PERFEITO" : "PARCIAL");
   });
 
+  const aviso = overlay.querySelector<HTMLElement>("#mg-mira-aviso");
   function quadro(t: number) {
     if (!inicio) inicio = t;
-    const decorrido = t - inicio;
+    // Primeiros instantes: só o aviso para o jogador levar a mão ao mouse
+    if (t - inicio < AVISO_MOUSE_MS) { ciclo.frame(quadro); return; }
+    if (aviso) aviso.remove();
+    const decorrido = t - inicio - AVISO_MOUSE_MS;
     while (criadas < qtd && decorrido >= criadas * intervalo) criar(t);
     for (const m of miras) {
       if (m.resultado) continue;
@@ -497,7 +513,7 @@ function jogarMira(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim:
       if (fase > 1 + TOLERANCIA_TARDIA) { resolver(m, "FALHA"); continue; }
       const tam = ANEL_MAX - (ANEL_MAX - ANEL_MIN) * Math.min(1, fase);
       m.anel.style.width = m.anel.style.height = `${tam}px`;
-      m.anel.classList.toggle("dourado", fase >= JANELA_DOURADA && fase <= 1);
+      m.anel.classList.toggle("dourado", fase >= inicioJanelaDourada() && fase <= 1);
     }
     if (ciclo.encerrado) return;
     ciclo.frame(quadro);

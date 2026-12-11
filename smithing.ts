@@ -23,6 +23,8 @@ export interface CustoRefino {
   ouro: number;
   qtdMateriais: number;
   tierMinimo: number;
+  /** Custo reduzido pelo marco Mestre Ferreiro. */
+  comDesconto?: boolean;
 }
 
 export function multiplicadorRefino(nivel: number): number {
@@ -33,14 +35,20 @@ export function nomeComRefino(nome: string, nivel: number): string {
   return nivel > 0 ? `${nome} +${nivel}` : nome;
 }
 
-export function custoRefino(raridade: Raridade, nivelAtual: number): CustoRefino | null {
+/**
+ * Custo do próximo nível de refino. Com `desconto` (marco Mestre Ferreiro), os níveis até
+ * `nivelMaxDesconto` custam `desconto` a menos em Ouro e em quantidade de materiais.
+ */
+export function custoRefino(raridade: Raridade, nivelAtual: number, desconto = 0, nivelMaxDesconto = 0): CustoRefino | null {
   const nivelAlvo = nivelAtual + 1;
   if (nivelAlvo > MAX_REFINO) return null;
+  const fator = desconto > 0 && nivelAlvo <= nivelMaxDesconto ? 1 - desconto : 1;
   return {
     nivelAlvo,
-    ouro: (OURO_BASE_POR_RARIDADE[raridade] ?? 100) * nivelAlvo,
-    qtdMateriais: 2 + nivelAlvo,
+    ouro: Math.round((OURO_BASE_POR_RARIDADE[raridade] ?? 100) * nivelAlvo * fator),
+    qtdMateriais: Math.ceil((2 + nivelAlvo) * fator),
     tierMinimo: nivelAlvo <= 2 ? 1 : nivelAlvo <= 4 ? 3 : 6,
+    comDesconto: fator < 1,
   };
 }
 

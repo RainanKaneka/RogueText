@@ -17,6 +17,8 @@ export class enemy {
   public goldReward: number = 0;
   public condicoes: Condicao[] = [];
   public isBoss: boolean = false;
+  /** Multiplicador de dano recebido por chefes (marco Caçador de Chefes). Definido no início de cada run. */
+  static multDanoContraChefes = 1;
   public jaCaiu: boolean = false;
   public isElite: boolean = false;
   /** Ação anunciada para o próximo turno inimigo (exibida como tag retrô). */
@@ -43,7 +45,8 @@ export class enemy {
     const multVulneravel = this.condicoes.some((c) => c.nome === "Vulnerável") ? 1.25 : 1.0;
     const redGuarda = this.intencao?.reducaoGuarda ?? REDUCAO_GUARDA;
     const multGuarda = this.emGuarda() ? 1 - redGuarda : 1.0;
-    const danoFinal = Math.max(1, Math.floor(danoBruto * multVulneravel * multGuarda));
+    const multChefe = this.isBoss ? enemy.multDanoContraChefes : 1.0;
+    const danoFinal = Math.max(1, Math.floor(danoBruto * multVulneravel * multGuarda * multChefe));
     this.life -= danoFinal;
     verificarTransicaoFase2Soberano(this);
     return danoFinal;

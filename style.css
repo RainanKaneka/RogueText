@@ -1534,12 +1534,14 @@ body {
 
 .mg-mira-area { cursor: crosshair; }
 .mg-alvo { position: absolute; width: 0; height: 0; }
-.mg-mira-txt { position: absolute; left: -11px; top: -7px; width: 22px; text-align: center; font-size: 10px; line-height: 14px; color: #fff; pointer-events: none; }
-.mg-anel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 1px solid #888; pointer-events: none; }
-.mg-anel.dourado { border-color: #fcc419; box-shadow: 0 0 4px #fcc419; }
-.mg-alvo.ok .mg-mira-txt { color: #fcc419; }
-.mg-alvo.meio .mg-mira-txt { color: #51cf66; }
-.mg-alvo.erro .mg-mira-txt { color: #ff6b6b; }
+.mg-mira-corpo { position: absolute; left: -12px; top: -12px; width: 22px; height: 22px; border: 1px solid #fff; border-radius: 50%; background: #1a1a1a; text-align: center; font-size: 14px; line-height: 22px; color: #fff; pointer-events: none; }
+.mg-anel { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 2px solid #888; border-radius: 50%; pointer-events: none; }
+.mg-anel.dourado { border-color: #fcc419; box-shadow: 0 0 6px #fcc419; }
+.mg-alvo.ok .mg-mira-corpo { color: #fcc419; border-color: #fcc419; }
+.mg-alvo.meio .mg-mira-corpo { color: #51cf66; border-color: #51cf66; }
+.mg-alvo.erro .mg-mira-corpo { color: #ff6b6b; border-color: #ff6b6b; }
+.mg-mira-aviso { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 18px; line-height: 1.3; color: #fcc419; pointer-events: none; animation: mg-pisca 0.45s steps(2) infinite; }
+@keyframes mg-pisca { 50% { opacity: 0.35; } }
 .mg-pips { font-family: 'Geist Pixel', monospace; letter-spacing: 2px; }
 #parry-label.mg-instrucao { font-size: 1.05rem; white-space: nowrap; }
 
@@ -1846,3 +1848,163 @@ body {
   border-color: #a9e34b;
   color: #fff;
 }
+
+/* ===== Telas do lobby (redesign dez/2026) ===== */
+.tl-tela { width: 100%; max-width: 1120px; display: flex; flex-direction: column; gap: 16px; color: #fff; text-align: left; }
+.tl-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tl-titulo { margin: 0; font-family: 'Pixelify Sans', cursive; font-size: 2.2rem; font-weight: 600; }
+.tl-dica { font-size: 0.8rem; color: #888; }
+.tl-rotulo { font-size: 0.7rem; letter-spacing: 2px; color: #888; text-transform: uppercase; }
+.tl-voltar { font-size: 1.1rem; padding: 10px 26px; }
+.tl-pips { display: flex; gap: 3px; }
+.tl-pips span { flex: 1; height: 10px; background: #1a1a1a; border: 1px solid #333; }
+.tl-barra { height: 10px; background: #151515; border: 1px solid #333; }
+.tl-barra > div { height: 100%; background: #ffd43b; }
+.tl-btn { background: #000; color: #ccc; border: 1px solid #444; font-family: 'Geist Pixel', monospace; font-size: 0.9rem; padding: 8px 14px; cursor: pointer; }
+.tl-btn:hover:not(:disabled) { border-color: #ffd43b; color: #fff; }
+.tl-btn.ativo { border-color: #ffd43b; color: #ffd43b; }
+.tl-btn:disabled { color: #555; border-color: #2a2a2a; cursor: not-allowed; }
+.tl-btn.primario { background: #ffd43b; color: #000; border-color: #ffd43b; }
+.tl-btn.primario:hover:not(:disabled) { background: #fff; border-color: #fff; color: #000; }
+.tl-btn.primario:disabled { background: #111; color: #555; border-color: #2a2a2a; }
+.tl-abas { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid #2a2a2a; }
+.tl-abas .tl-btn { border-bottom: none; }
+
+/* Expedições — cartazes */
+.exc-grade { display: grid; gap: 16px; }
+.exc-cartaz { display: flex; flex-direction: column; background: #040404; border: 1px solid #333; cursor: pointer; transition: border-color 0.15s; }
+.exc-cartaz:hover:not(.bloq) { border-color: #777; }
+.exc-cartaz.sel { border-width: 2px; }
+.exc-cartaz.bloq { border-style: dashed; opacity: 0.55; cursor: not-allowed; }
+.exc-topo { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 12px 14px; border-bottom: 1px solid #222; background: #0a0a0a; }
+.exc-num { font-family: 'Pixelify Sans', cursive; font-size: 2.6rem; line-height: 1; }
+.exc-nome { font-family: 'Pixelify Sans', cursive; font-size: 1.3rem; text-align: center; }
+.exc-est { font-size: 0.8rem; color: #ffd43b; letter-spacing: 1px; }
+.exc-corpo { display: flex; flex-direction: column; gap: 10px; padding: 14px; flex: 1; }
+.exc-info { display: flex; gap: 12px; }
+.exc-torre { display: flex; flex-direction: column-reverse; gap: 3px; width: 22px; flex-shrink: 0; }
+.exc-andar { flex: 1; min-height: 13px; background: #151515; border: 1px solid #2a2a2a; }
+.exc-andar.chefe { border-color: #ff8787; }
+.exc-dados { display: flex; flex-direction: column; gap: 8px; font-size: 0.78rem; color: #888; min-width: 0; }
+.exc-dados b { font-weight: normal; color: #ddd; }
+.exc-desc { margin: 0; font-size: 0.75rem; color: #999; line-height: 1.45; }
+.exc-rodape { margin-top: auto; font-size: 0.8rem; }
+.exc-btn { width: 100%; background: #000; color: #fff; border: 1px solid #555; padding: 10px; font-family: 'Geist Pixel', monospace; font-size: 0.95rem; cursor: pointer; }
+@media (max-width: 860px) { .exc-grade { grid-template-columns: repeat(2, minmax(0,1fr)) !important; } }
+
+/* Classes — lista e ficha */
+.cla-grade { display: grid; grid-template-columns: 300px minmax(0,1fr); gap: 24px; }
+.cla-lista { display: flex; flex-direction: column; gap: 8px; }
+.cla-item { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; text-align: left; padding: 10px 14px; background: #050505; border: 1px solid #2a2a2a; color: #fff; font-family: 'Geist Pixel', monospace; cursor: pointer; }
+.cla-item:hover { border-color: #666; }
+.cla-item.sel { background: #111; border-color: #ffd43b; }
+.cla-item-nome { font-size: 1.05rem; }
+.cla-item.bloq .cla-item-nome { color: #777; }
+.cla-item-sub { font-size: 0.75rem; color: #888; }
+.cla-ficha { border: 1px solid #333; padding: 24px; display: flex; flex-direction: column; gap: 16px; background: #060606; }
+.cla-nome { font-family: 'Pixelify Sans', cursive; font-size: 2.3rem; line-height: 1; }
+.cla-desc { margin: 0; font-size: 0.9rem; color: #ccc; line-height: 1.6; }
+.cla-req { display: flex; flex-direction: column; gap: 6px; font-size: 0.9rem; color: #ccc; line-height: 1.5; border: 1px dashed #5c2b2b; padding: 12px 14px; }
+.cla-tag { font-size: 0.75rem; border: 1px solid #444; color: #bbb; padding: 4px 10px; }
+.cla-atr { display: grid; grid-template-columns: 44px minmax(0,1fr) 24px; gap: 10px; align-items: center; }
+.cla-atr-k { font-size: 0.85rem; color: #aaa; }
+.cla-atr-v { font-size: 0.85rem; text-align: right; }
+.cla-atr .tl-pips span { height: 12px; }
+.cla-rodape { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border-top: 1px dashed #333; padding-top: 14px; margin-top: auto; font-size: 0.85rem; color: #aaa; }
+@media (max-width: 760px) { .cla-grade { grid-template-columns: 1fr; } }
+
+/* Marcos — grade de medalhas */
+.mar-grade { display: grid; grid-template-columns: minmax(0,1fr) 360px; gap: 26px; }
+.mar-medalhas { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); grid-auto-rows: 170px; gap: 12px; align-content: start; }
+.mar-medalha { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; background: #050505; border: 1px solid #2a2a2a; color: #fff; font-family: 'Geist Pixel', monospace; cursor: pointer; }
+.mar-medalha.ok { border-color: #6b5a14; }
+.mar-medalha:hover { border-color: #888; }
+.mar-medalha.sel { background: #121000; border: 2px solid #ffd43b; }
+.mar-nome { font-size: 0.95rem; text-align: center; }
+.mar-estado { font-size: 0.75rem; color: #888; }
+.mar-detalhe { border: 1px solid #ffd43b; padding: 22px; display: flex; flex-direction: column; gap: 14px; background: #080700; min-height: 360px; }
+.mar-titulo { font-family: 'Pixelify Sans', cursive; font-size: 2rem; color: #ffd43b; line-height: 1.1; }
+.mar-txt { font-size: 0.9rem; color: #ddd; line-height: 1.5; }
+@media (max-width: 860px) { .mar-grade { grid-template-columns: 1fr; } }
+
+/* Mochila — abas, grade e detalhe */
+.moc-grade { display: grid; grid-template-columns: minmax(0,1fr) 360px; gap: 22px; align-items: start; }
+.moc-celulas { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; max-height: 62vh; overflow-y: auto; padding-right: 4px; }
+.moc-cel { position: relative; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px 12px 10px; min-height: 84px; background: #050505; border: 1px solid #333; color: #fff; font-family: 'Geist Pixel', monospace; cursor: pointer; }
+.moc-cel:hover { background: #0d0d0d; }
+.moc-cel.sel { background: #111; border-width: 2px; }
+.moc-cel-faixa { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+.moc-cel-nome { font-size: 0.9rem; line-height: 1.25; }
+.moc-cel-sub { font-size: 0.75rem; color: #999; }
+.moc-cel-tag { margin-top: auto; font-size: 0.68rem; color: #ffd43b; }
+.moc-detalhe { border: 1px solid #333; background: #060606; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-height: 340px; position: sticky; top: 10px; }
+.moc-nome { font-family: 'Pixelify Sans', cursive; font-size: 1.9rem; line-height: 1.1; }
+.moc-desc { margin: 0; font-size: 0.85rem; color: #bbb; line-height: 1.55; }
+.moc-stats { display: flex; gap: 10px; }
+.moc-stats > div { flex: 1; display: flex; flex-direction: column; gap: 4px; border: 1px solid #2a2a2a; padding: 8px 10px; }
+.moc-stats b { font-size: 1.4rem; font-weight: normal; color: #fff; }
+.moc-stats small { font-size: 0.68rem; color: #888; }
+.moc-bloco { display: flex; flex-direction: column; gap: 5px; font-size: 0.85rem; line-height: 1.45; }
+.moc-esc { border: 1px solid #333; padding: 3px 8px; font-size: 0.8rem; color: #aaa; }
+.moc-esc b { color: #ffd43b; font-weight: normal; }
+.moc-acoes { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 12px; border-top: 1px dashed #333; }
+@media (max-width: 860px) { .moc-grade { grid-template-columns: 1fr; } .moc-detalhe { position: static; } }
+
+/* Ferreiro — bigorna */
+.fer-bancada { display: grid; grid-template-columns: 300px minmax(0,1fr) 320px; gap: 20px; align-items: stretch; }
+.fer-mats { display: flex; flex-direction: column; gap: 10px; }
+.fer-slot { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px dashed #444; background: #050505; }
+.fer-slot.cheio { border-style: solid; border-color: #2f6b3a; }
+.fer-slot-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
+.fer-slot-fonte { font-size: 0.7rem; color: #888; }
+.fer-centro { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px; border: 1px solid #1f1f1f; background: radial-gradient(circle at 50% 40%, #151107 0%, #000 70%); }
+.fer-forjar { min-width: 200px; font-size: 1.05rem; padding: 12px 20px; }
+.fer-resultado { display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid #333; background: #060606; }
+.fer-nome { font-family: 'Pixelify Sans', cursive; font-size: 1.7rem; line-height: 1.1; }
+.fer-stats { font-size: 0.85rem; color: #bbb; line-height: 1.6; }
+.fer-stats b { color: #fff; font-weight: normal; font-size: 1.1rem; }
+.fer-carrossel-wrap { display: flex; flex-direction: column; gap: 8px; }
+.fer-carrossel { position: relative; display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px; }
+.fer-card { position: relative; flex: 0 0 180px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 12px; background: #050505; border: 1px solid #2a2a2a; color: #fff; font-family: 'Geist Pixel', monospace; cursor: pointer; }
+.fer-card:hover { border-color: #666; }
+.fer-card.sel { background: #111; border-width: 2px; }
+.fer-card.feito { opacity: 0.55; }
+.fer-card-faixa { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+.fer-card-tipo { font-size: 0.68rem; color: #888; letter-spacing: 1px; text-transform: uppercase; }
+.fer-card-nome { font-size: 0.9rem; line-height: 1.25; }
+.fer-card-estado { font-size: 0.75rem; margin-top: auto; }
+@media (max-width: 1000px) { .fer-bancada { grid-template-columns: 1fr; } }
+.fer-carrossel, .moc-celulas { scrollbar-width: thin; scrollbar-color: #444 #0a0a0a; }
+
+/* Ferreiro — refino (escada de níveis) */
+.ref-degrau { display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: #050505; border: 1px dashed #333; }
+.ref-degrau.feito { border-style: solid; border-color: #6b5a14; }
+.ref-degrau.prox { background: #111; border-style: solid; border-color: #ffd43b; }
+.ref-nivel { font-family: 'Pixelify Sans', cursive; font-size: 1.3rem; width: 34px; color: #555; }
+.ref-degrau.feito .ref-nivel { color: #ffd43b; }
+.ref-degrau.prox .ref-nivel { color: #fff; }
+.ref-degrau-txt { display: flex; flex-direction: column; gap: 2px; flex: 1; font-size: 0.82rem; color: #777; }
+.ref-degrau.feito .ref-degrau-txt, .ref-degrau.prox .ref-degrau-txt { color: #ddd; }
+.ref-degrau-txt small { font-size: 0.7rem; color: #888; }
+.ref-degrau-tag { font-size: 0.7rem; }
+.ref-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.ref-chip { border: 1px solid #333; padding: 5px 9px; font-size: 0.75rem; color: #bbb; }
+.ref-chip.ok { border-color: #2f6b3a; }
+.ref-chip.falta { border-color: #6b2f2f; color: #ff8787; }
+.ref-pips { display: flex; gap: 3px; }
+.ref-pips span { width: 14px; height: 6px; background: #1a1a1a; }
+
+/* Dificuldades: seletor no cartaz de expedição e selo no HUD */
+.exc-dif { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid #2a2a2a; background: #0a0a0a; }
+.exc-dif-linha { display: flex; align-items: center; gap: 6px; }
+.exc-dif-seta { flex: none; width: 36px; height: 36px; background: #000; color: var(--cd); border: 1px solid #444; font-size: 0.8rem; cursor: pointer; }
+.exc-dif-seta:hover:not(:disabled) { border-color: var(--cd); }
+.exc-dif-seta:disabled { color: #333; border-color: #1e1e1e; cursor: default; }
+.exc-dif-nome { flex: 1; text-align: center; font-family: 'Pixelify Sans', cursive; font-size: 1.15rem; color: var(--cd); }
+.exc-dif-pips { display: flex; gap: 4px; }
+.exc-dif-pip { flex: 1; height: 6px; border: 1px solid #333; background: #111; }
+.exc-dif-pip.bloq { border-style: dashed; border-color: #2a2a2a; background: transparent; }
+.exc-dif-info { font-size: 0.75rem; color: #aaa; line-height: 1.4; }
+.exc-dif-req { font-size: 0.72rem; color: #777; line-height: 1.4; }
+.selo-dif-linha { text-align: center; margin: -4px 0 8px; }
+.selo-dif { display: inline-block; padding: 1px 10px; border: 1px solid; font-size: 0.85rem; font-family: 'Geist Pixel', monospace; }

@@ -21,7 +21,13 @@ export interface SaveData {
   armaEquipada?: string;
   historicoAndares?: Record<number, number>;
   expedicoesConcluidas?: string[];
+  /** Maior dificuldade concluída em cada expedição (0 = Normal … 4 = Calamidade). */
+  dificuldadeConcluida?: Record<string, number>;
+  /** Última dificuldade escolhida em cada expedição, para o cartaz lembrar. */
+  dificuldadeEscolhida?: Record<string, number>;
   monstrosVistos?: string[];
+  /** Chefes finais (andar 10) derrotados em qualquer expedição — marco Caçador de Chefes. */
+  chefesFinaisDerrotados?: number;
   itensVistos?: string[];
   /** Nível de refinamento (+1 a +5) por nome de arma. Perder a última cópia da arma perde o refino. */
   refinos?: Record<string, number>;
@@ -81,17 +87,57 @@ export function atualizarAndarMax(andarAtual: number): void {
   }
 }
 
-export function registrarExpedicaoConcluida(expedicaoId: string): void {
+/**
+ * Registra a vitória sobre o chefe final na dificuldade jogada.
+ * Devolve true se isso liberou uma dificuldade nova nessa expedição.
+ */
+export function registrarExpedicaoConcluida(expedicaoId: string, dificuldade = 0, dificuldadeMax = 4): boolean {
   const save = lerSave();
   if (!save.expedicoesConcluidas) {
     save.expedicoesConcluidas = [];
   }
-  save.expedicoesConcluidas.push(expedicaoId);
+  const antes = maiorDificuldadeConcluida(save, expedicaoId);
+  if (!save.expedicoesConcluidas.includes(expedicaoId)) save.expedicoesConcluidas.push(expedicaoId);
+  save.dificuldadeConcluida = { ...(save.dificuldadeConcluida ?? {}), [expedicaoId]: Math.max(antes, dificuldade) };
   if (!save.expedicoesVisitadas) save.expedicoesVisitadas = [];
   if (!save.expedicoesVisitadas.includes(expedicaoId)) {
     save.expedicoesVisitadas.push(expedicaoId);
   }
   salvarSave(save);
+  return dificuldade > antes && dificuldade < dificuldadeMax;
+}
+
+/** Maior dificuldade concluída na expedição: -1 se nunca concluiu. Saves antigos contam como Normal. */
+export function maiorDificuldadeConcluida(save: SaveData, expedicaoId: string): number {
+  const reg = save.dificuldadeConcluida?.[expedicaoId];
+  if (typeof reg === "number") return reg;
+  return (save.expedicoesConcluidas ?? []).includes(expedicaoId) ? 0 : -1;
+}
+
+/** Maior dificuldade que o jogador pode escolher na expedição (Normal sempre; cada vitória libera a próxima). */
+export function dificuldadeMaxLiberada(save: SaveData, expedicaoId: string, dificuldadeMax = 4): number {
+  return Math.min(dificuldadeMax, maiorDificuldadeConcluida(save, expedicaoId) + 1);
+}
+
+/** Dificuldade escolhida no cartaz da expedição (sempre dentro do que está liberado). */
+export function lerDificuldadeEscolhida(expedicaoId: string, dificuldadeMax = 4): number {
+  const save = lerSave();
+  const d = save.dificuldadeEscolhida?.[expedicaoId] ?? 0;
+  return Math.max(0, Math.min(d, dificuldadeMaxLiberada(save, expedicaoId, dificuldadeMax)));
+}
+
+export function salvarDificuldadeEscolhida(expedicaoId: string, dificuldade: number): void {
+  const save = lerSave();
+  save.dificuldadeEscolhida = { ...(save.dificuldadeEscolhida ?? {}), [expedicaoId]: dificuldade };
+  salvarSave(save);
+}
+
+/** Soma 1 chefe final derrotado e devolve o novo total. */
+export function registrarChefeFinalDerrotado(): number {
+  const save = lerSave();
+  save.chefesFinaisDerrotados = (save.chefesFinaisDerrotados ?? 0) + 1;
+  salvarSave(save);
+  return save.chefesFinaisDerrotados;
 }
 
 export function registrarMonstroVisto(monstroId: string): void {
