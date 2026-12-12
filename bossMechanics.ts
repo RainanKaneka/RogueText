@@ -42,7 +42,7 @@ export interface CenaEntradaBoss {
 interface EstadoBossIndividual {
   soberano?: NomeSoberano;
   arquetipo?: ArquetipoSubBoss;
-  fase: 1 | 2;
+  fase: 1 | 2 | 3;
   indiceCiclo: number;
   nevascaRachada: boolean;
   erupcaoResfriada: boolean;
@@ -155,7 +155,12 @@ export function inicializarBossNoCombate(
   return escoltas;
 }
 
-export function getFaseSoberano(ini: enemy): 1 | 2 | null {
+/** Calamidade: o Soberano ganha a 3ª fase a 25% de vida. Definido no início de cada run. */
+let faseTresSoberanos = false;
+export function setFaseTresSoberanos(v: boolean) { faseTresSoberanos = v; }
+export const LIMIAR_FASE_TRES = 0.25;
+
+export function getFaseSoberano(ini: enemy): 1 | 2 | 3 | null {
   const st = estadosBoss.get(ini);
   return st?.soberano ? st.fase : null;
 }
@@ -170,9 +175,12 @@ export function renderTagMecanicaBossHTML(ini: enemy): string {
   if (!st) return "";
 
   if (st.soberano) {
-    const cor = st.fase === 2 ? "#ff6b6b" : "#ffd43b";
-    const rotulo = st.fase === 2 ? "[SOBERANO · FASE II]" : "[SOBERANO · FASE I]";
-    return ` <span class="boss-trait-tag soberano-f${st.fase}" style="color:${cor};" title="Soberano Final da Expedição — muda de padrão ao atingir 50% de Vida">${rotulo}</span>`;
+    const cor = st.fase === 3 ? "#ffd43b" : st.fase === 2 ? "#ff6b6b" : "#ffd43b";
+    const rotulo = st.fase === 3 ? "[SOBERANO · FASE III]" : st.fase === 2 ? "[SOBERANO · FASE II]" : "[SOBERANO · FASE I]";
+    const dica = faseTresSoberanos
+      ? "Soberano Final da Expedição — muda de padrão a 50% e de novo a 25% de Vida (Calamidade)"
+      : "Soberano Final da Expedição — muda de padrão ao atingir 50% de Vida";
+    return ` <span class="boss-trait-tag soberano-f${st.fase}" style="color:${cor};" title="${dica}">${rotulo}</span>`;
   }
 
   if (st.arquetipo) {
@@ -243,8 +251,9 @@ export function obterCenaEntradaBoss(boss: enemy): CenaEntradaBoss {
  */
 export function verificarTransicaoFase2Soberano(ini: enemy): boolean {
   const st = estadosBoss.get(ini);
-  if (!st?.soberano || st.fase === 2) return false;
-  if (ini.life <= 0 || ini.life > ini.maxLife * 0.5) return false;
+  if (!st?.soberano || ini.life <= 0) return false;
+  if (st.fase === 2) return verificarTransicaoFase3Soberano(ini);
+  if (st.fase !== 1 || ini.life > ini.maxLife * 0.5) return false;
 
   st.fase = 2;
   st.indiceCiclo = 0;
@@ -266,6 +275,66 @@ export function verificarTransicaoFase2Soberano(ini: enemy): boolean {
   }
 
   return true;
+}
+
+/**
+ * Calamidade: a 25% de vida o Soberano entra na Fase III, com uma mecânica nova por expedição.
+ * Chamada pela própria verificação da Fase II (todos os pontos que checam a fase já cobrem a III).
+ */
+function verificarTransicaoFase3Soberano(ini: enemy): boolean {
+  const st = estadosBoss.get(ini);
+  if (!faseTresSoberanos || !st?.soberano || st.fase !== 2) return false;
+  if (ini.life <= 0 || ini.life > ini.maxLife * LIMIAR_FASE_TRES) return false;
+
+  st.fase = 3;
+  st.indiceCiclo = 0;
+  st.forcarIntencaoFase2 = true;
+  // A Fase III limpa o que prendia o Soberano: ele volta inteiro para o último ato.
+  ini.condicoes = ini.condicoes.filter((c) => !["Atordoado", "Paralisado", "Caído", "Amedrontado"].includes(c.nome));
+
+  switch (st.soberano) {
+    case "Senhor da Masmorra":
+      pushCombatLog(`! 👑 [FASE III · DECRETO FINAL] A coroa racha ao meio. O Senhor da Masmorra condena você — cada golpe dele agora deixa a sua guarda aberta!`);
+      break;
+    case "Dragão de Gelo":
+      pushCombatLog(`! ❄️ [FASE III · INVERNO SEM FIM] O Dragão de Gelo congela o próprio coração. A nevasca não para mais — tudo fica mais lento!`);
+      break;
+    case "Dragão de Fogo":
+      pushCombatLog(`! 🌋 [FASE III · CORAÇÃO DO VULCÃO] O Dragão de Fogo explode em lava viva. As chamas dele não se apagam!`);
+      break;
+    case "Senhor das Trevas":
+      pushCombatLog(`! 🌑 [FASE III · NOITE ETERNA] O Senhor das Trevas devora a última luz. Cada golpe dele bebe a sua vida!`);
+      break;
+  }
+  return true;
+}
+
+/** Ciclos da Fase III (Calamidade), um por Soberano. */
+function intencaoFaseTres(ini: enemy, st: EstadoBossIndividual, passo: number): IntencaoInimigo {
+  const mod = passo % 3;
+  switch (st.soberano) {
+    case "Senhor da Masmorra":
+      // DECRETO FINAL: o combo triplo deixa você Vulnerável; o PERFEITO devolve a Vulnerabilidade a ele.
+      if (mod === 0) return { tipo: "PESADO", multDano: 1.9, rotulo: "SENTENÇA DO TRONO", batidas: 3, vulneravelPerfeitoTurnos: 2, condicao: { nome: "Vulnerável", duracao: 2 } };
+      if (mod === 1) return { tipo: "RAJADA", multDano: 1.5, rotulo: "LÂMINAS DA COROA ◎", qtdAlvosFixo: 6 };
+      return { tipo: "AREA", multDano: 1.6, rotulo: "RUÍNA TOTAL ❖", padraoArena: "RUINA" };
+    case "Dragão de Gelo":
+      // INVERNO SEM FIM: todo golpe que passa deixa Lentidão, e a mira fica mais rápida.
+      if (mod === 0) return { tipo: "PESADO", multDano: 2.0, rotulo: "ZERO ABSOLUTO ETERNO", batidas: 2, modoParry: "GLACIAL", condicao: { nome: "Lentidão", duracao: 3 } };
+      if (mod === 1) return { tipo: "RAJADA", multDano: 1.5, rotulo: "TEMPESTADE DE CRISTAIS ◎", qtdAlvosFixo: 6, velMiraMult: 1.25 };
+      return { tipo: "AREA", multDano: 1.6, rotulo: "AVALANCHE SEM FIM ❖", padraoArena: "AVALANCHE" };
+    case "Dragão de Fogo":
+      // CORAÇÃO DO VULCÃO: Erupção em combo triplo e queimadura longa.
+      if (mod === 0) return { tipo: "PESADO", multDano: 1.85, rotulo: "ERUPÇÃO FINAL", batidas: 3, modoParry: "ERUPCAO", condicao: { nome: "Queimando", duracao: 3, danoOpcional: Math.max(8, Math.floor(ini.attackPower * 0.3)) } };
+      if (mod === 1) return { tipo: "AREA", multDano: 1.65, rotulo: "CATACLISMO SOLAR ❖", padraoArena: "VULCAO" };
+      return { tipo: "ESPECIAL", multDano: 1.3, rotulo: "CHAMA ETERNA", condicao: { nome: "Queimando", duracao: 4, danoOpcional: Math.max(8, Math.floor(ini.attackPower * 0.32)) } };
+    case "Senhor das Trevas":
+    default:
+      // NOITE ETERNA: tudo drena vida.
+      if (mod === 0) return { tipo: "PESADO", multDano: 1.9, rotulo: "ECLIPSE TOTAL", batidas: 3, modoParry: "ECLIPSE", drenarVida: true };
+      if (mod === 1) return { tipo: "SELO", multDano: 1.5, rotulo: "COLHEITA FINAL ⌘", qtdAlvosFixo: 6, drenarVida: true, condicao: { nome: "Lentidão", duracao: 2 } };
+      return { tipo: "AREA", multDano: 1.6, rotulo: "PRISÃO ETERNA ❖", padraoArena: "VAZIO" };
+  }
 }
 
 /**
@@ -296,7 +365,7 @@ export function registrarContrajogoSoberano(
   // Contrajogo 2: Dragão de Fogo preparando Erupção / Fase 2
   if (
     st.soberano === "Dragão de Fogo" &&
-    (st.fase === 2 || ini.intencao?.rotulo === "COURAÇA DE MAGMA") &&
+    (st.fase >= 2 || ini.intencao?.rotulo === "COURAÇA DE MAGMA") &&
     !st.erupcaoResfriada &&
     (tipo === "GELO" || tipo === "MATA_GIGANTES")
   ) {
@@ -340,6 +409,8 @@ export function rolarIntencaoSoberano(ini: enemy, grupo: enemy[]): IntencaoInimi
 
   const passo = st.indiceCiclo;
   st.indiceCiclo += 1;
+
+  if (st.fase === 3) return intencaoFaseTres(ini, st, passo);
 
   switch (st.soberano) {
     case "Senhor da Masmorra": {

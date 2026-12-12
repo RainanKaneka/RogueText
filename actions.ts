@@ -4,13 +4,14 @@ import { pushCombatLog } from "./combatLog.js";
 import { aquecerGeada, iluminarInimigoNoBreu, multiplicadorCuraClima } from "./climate.js";
 import { registrarContrajogoSoberano } from "./bossMechanics.js";
 import { BONUS_MAGIA_POR_NIVEL } from "./balance.js";
+import type { TipoCondicao } from "./conditions.js";
 
 export interface IAttack {
   attackPower: number;
   attack(): number;
 }
 
-export type Raridade = "COMUM" | "RARA" | "EPICA" | "LENDARIA" | "UNICA";
+export type Raridade = "COMUM" | "RARA" | "EPICA" | "LENDARIA" | "UNICA" | "MITICA";
 
 export interface Habilidade {
   nome: string;
@@ -28,6 +29,8 @@ export interface Habilidade {
   classeExclusiva?: string;
   /** Texto de custo especial (ex.: "Toda MP + EP") quando não há custo fixo. */
   custoTexto?: string;
+  /** Fase 6: habilidade Desperta (nível 4), com o efeito extra de DESPERTAS. */
+  desperta?: boolean;
   usar(jogador: mainCharacter, inimigos: enemy[], alvoAtual: number): boolean;
   onTurn?(jogador: mainCharacter, inimigos: enemy[]): void;
 }
@@ -138,11 +141,12 @@ export class GolpeForte implements Habilidade {
     let isCrit = false;
     const furiaAtiva = jogador.activeBuffs.some((b) => b.name === "Fúria Descontrolada");
     if (furiaAtiva || Math.random() <= jogador.taxaCritica) {
-      dano = Math.floor(dano * 1.5);
+      dano = Math.floor(dano * (1.5 + jogador.bonusDanoCritico));
       isCrit = true;
     }
 
     const danoCausado = inimigo.receberDano(dano);
+    if (isCrit) jogador.aoCriticar(inimigo, danoCausado, inimigos);
     const lifesteal = jogador.aplicarRouboDeVida(danoCausado);
     let logMsg = `> 💪 GOLPE FORTE${isCrit ? " CRÍTICO" : ""} em ${inimigo.name}: ${danoCausado} de dano!`;
     if (lifesteal > 0) logMsg += ` (+${lifesteal} HP)`;
@@ -1020,6 +1024,7 @@ export class Regeneracao implements Habilidade {
   descricao = "Passiva: restaura Vida a cada turno em combate (1,5%/2,5%/3,5% da Vida máx., mínimo 4/8/14).";
   tipo = "PASSIVA" as const;
   raridade: Raridade = "RARA";
+  desperta?: boolean;
 
   getUpgradeDescricao(): string {
     if (this.nivel === 1) return "Cura por Turno: 1,5% ➔ 2,5% da Vida máx. (mín. 4 ➔ 8)";
@@ -1041,6 +1046,13 @@ export class Regeneracao implements Habilidade {
     if (ganho > 0) {
       pushCombatLog(`* 💚 [Regeneração] +${ganho} HP.`);
     }
+    if (this.desperta) {
+      const mp = Math.min(jogador.maxMana - jogador.mana, Math.floor(jogador.maxMana * 0.03));
+      const ep = Math.min(jogador.maxEnergy - jogador.energy, Math.floor(jogador.maxEnergy * 0.03));
+      jogador.mana += Math.max(0, mp);
+      jogador.energy += Math.max(0, ep);
+      if (mp > 0 || ep > 0) pushCombatLog(`* ✦ [Regeneração Desperta] +${Math.max(0, mp)} MP, +${Math.max(0, ep)} EP.`);
+    }
   }
 }
 
@@ -1051,7 +1063,7 @@ export class Regeneracao implements Habilidade {
 /** Rola crítico de técnica (×1.5); Fúria Descontrolada garante. */
 function rolarCriticoSkill(jogador: mainCharacter, dano: number): { dano: number; crit: boolean } {
   const furia = jogador.activeBuffs.some((b) => b.name === "Fúria Descontrolada");
-  if (furia || Math.random() <= jogador.taxaCritica) return { dano: Math.floor(dano * 1.5), crit: true };
+  if (furia || Math.random() <= jogador.taxaCritica) return { dano: Math.floor(dano * (1.5 + jogador.bonusDanoCritico)), crit: true };
   return { dano, crit: false };
 }
 
@@ -1086,6 +1098,7 @@ export class GolpeDuplo implements Habilidade {
       const { dano, crit } = rolarCriticoSkill(jogador, base);
       const causado = inimigo.receberDano(dano);
       jogador.aplicarRouboDeVida(causado);
+      if (crit) jogador.aoCriticar(inimigo, causado, inimigos);
       partes.push(`${causado}${crit ? " CRÍTICO" : ""}`);
       if (crit && inimigo.life > 0) iluminarInimigoNoBreu(inimigo, "Crítico");
     }
@@ -1310,6 +1323,7 @@ export class LaminaFantasma implements Habilidade {
       if (ini.life <= 0) continue;
       const { dano, crit } = rolarCriticoSkill(jogador, base);
       const causado = ini.receberDano(dano);
+      if (crit) jogador.aoCriticar(ini, causado, inimigos);
       const ls = jogador.aplicarRouboDeVida(causado);
       pushCombatLog(`* ${ini.name} sofreu ${causado}${crit ? " CRÍTICO" : ""} de dano${ls > 0 ? ` (+${ls} HP)` : ""}.`);
       if (crit && ini.life > 0) iluminarInimigoNoBreu(ini, "Crítico");
@@ -1369,6 +1383,9 @@ export class RenascerDasCinzas implements Habilidade {
   raridade: Raridade = "LENDARIA";
   /** Reiniciado no começo de cada combate (Controller). */
   usadoNoCombate = false;
+  /** Desperta: um segundo renascer por combate. */
+  segundoUsoNoCombate = false;
+  desperta?: boolean;
 
   getUpgradeDescricao(): string {
     if (this.nivel === 1) return "Vida ao renascer: 15% ➔ 25% da Vida máx.";
@@ -1382,7 +1399,11 @@ export class RenascerDasCinzas implements Habilidade {
 
   /** Chamado quando a Vida chega a 0. Retorna true se o herói renasceu. */
   tentarRenascer(jogador: mainCharacter): boolean {
-    if (this.usadoNoCombate || jogador.life > 0) return false;
+    if (jogador.life > 0) return false;
+    if (this.usadoNoCombate) {
+      if (!this.desperta || this.segundoUsoNoCombate) return false;
+      this.segundoUsoNoCombate = true;
+    }
     this.usadoNoCombate = true;
     const pct = this.nivel === 1 ? 0.15 : this.nivel === 2 ? 0.25 : 0.35;
     jogador.life = Math.max(1, Math.floor(jogador.maxLife * pct));
@@ -1434,6 +1455,7 @@ export class EcoPrimordial implements Habilidade {
   descricao = "Passiva: ao usar uma habilidade ativa, chance de ela se repetir de graça logo em seguida.";
   tipo = "PASSIVA" as const;
   raridade: Raridade = "UNICA";
+  desperta?: boolean;
 
   getUpgradeDescricao(): string {
     if (this.nivel === 1) return "Chance de Eco: 20% ➔ 25%";
@@ -1448,6 +1470,141 @@ export class EcoPrimordial implements Habilidade {
   usar(_jogador: mainCharacter, _inimigos: enemy[], _alvo: number): boolean {
     return false;
   }
+}
+
+// =================================================================
+// FASE 6 — Cartas MÍTICAS (só no Arcano e na Calamidade): mudam regras
+// =================================================================
+export class ContragolpePerfeito implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Contragolpe Perfeito";
+  descricao = "Passiva Mítica: cada defesa PERFEITA dispara um contra-ataque no atacante.";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "MITICA";
+  get pct(): number { return this.nivel === 1 ? 0.5 : this.nivel === 2 ? 0.75 : 1.0; }
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Contra-ataque: 50% ➔ 75% do dano da arma";
+    if (this.nivel === 2) return "Contra-ataque: 75% ➔ 100% do dano da arma";
+    return "Nível Máximo";
+  }
+  usar(): boolean { return false; }
+}
+
+export class OlhoDaTempestade implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Olho da Tempestade";
+  descricao = "Passiva Mítica: seus críticos ricocheteiam em todos os outros inimigos.";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "MITICA";
+  get pct(): number { return this.nivel === 1 ? 0.3 : this.nivel === 2 ? 0.45 : 0.6; }
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Ricochete: 30% ➔ 45% do dano do crítico";
+    if (this.nivel === 2) return "Ricochete: 45% ➔ 60% do dano do crítico";
+    return "Nível Máximo";
+  }
+  usar(): boolean { return false; }
+}
+
+export class EcoInfinito implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Eco Infinito";
+  descricao = "Passiva Mítica: chance de Eco nas habilidades ativas, e um Eco pode ecoar de novo (até 3 seguidos).";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "MITICA";
+  get chance(): number { return this.nivel === 1 ? 0.10 : this.nivel === 2 ? 0.15 : 0.20; }
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Chance de Eco: +10% ➔ +15%";
+    if (this.nivel === 2) return "Chance de Eco: +15% ➔ +20%";
+    return "Nível Máximo";
+  }
+  usar(): boolean { return false; }
+}
+
+export class SangueFrio implements Habilidade {
+  nivel: 1 | 2 | 3 = 1;
+  nome = "Sangue Frio";
+  descricao = "Passiva Mítica: a Ruptura não te atinge, e cada defesa PERFEITA devolve Mana.";
+  tipo = "PASSIVA" as const;
+  raridade: Raridade = "MITICA";
+  get mana(): number { return this.nivel === 1 ? 4 : this.nivel === 2 ? 6 : 8; }
+  getUpgradeDescricao(): string {
+    if (this.nivel === 1) return "Mana por PERFEITO: 4 ➔ 6";
+    if (this.nivel === 2) return "Mana por PERFEITO: 6 ➔ 8";
+    return "Nível Máximo";
+  }
+  usar(): boolean { return false; }
+}
+
+// =================================================================
+// FASE 6 — Habilidades DESPERTAS (nível 4): um efeito novo, não só números
+// =================================================================
+const vivosMenos = (inimigos: enemy[], exceto?: enemy) => inimigos.filter((i) => i.life > 0 && i !== exceto);
+const golpeExtra = (jogador: mainCharacter, alvo: enemy | undefined, pctArma: number, rotulo: string) => {
+  if (!alvo || alvo.life <= 0) return;
+  const causado = alvo.receberDano(jogador.calcularDanoSkill(Math.max(1, Math.floor(jogador.danoComArma() * pctArma))));
+  jogador.aplicarRouboDeVida(causado);
+  pushCombatLog(`* ✦ [Desperta] ${rotulo}: ${causado} de dano em ${alvo.name}.`);
+};
+const condicaoEmTodos = (inimigos: enemy[], nome: TipoCondicao, duracao: number, rotulo: string, dano?: number) => {
+  const alvos = vivosMenos(inimigos);
+  if (alvos.length === 0) return;
+  for (const i of alvos) i.adicionarCondicao(dano !== undefined ? { nome, duracao, danoOpcional: dano } : { nome, duracao });
+  pushCombatLog(`* ✦ [Desperta] ${rotulo}`);
+};
+const limparCondicoesNegativas = (jogador: mainCharacter, rotulo: string) => {
+  const n = jogador.condicoes.length;
+  jogador.condicoes = [];
+  pushCombatLog(`* ✦ [Desperta] ${rotulo}${n > 0 ? ` (${n} condição${n > 1 ? "ões" : ""} removida${n > 1 ? "s" : ""})` : ""}.`);
+};
+
+interface EfeitoDesperta {
+  efeito: string;
+  /** Roda logo depois de a habilidade ativa ser usada com sucesso. */
+  aposUsar?: (jogador: mainCharacter, inimigos: enemy[], alvo: number) => void;
+}
+
+/** Habilidades que podem Despertar. Passivas despertas são tratadas onde a passiva age (Controller/classe). */
+export const DESPERTAS: Record<string, EfeitoDesperta> = {
+  "Golpe Forte": { efeito: "O alvo fica Vulnerável por 2 turnos.", aposUsar: (j, ini, a) => { const t = ini[a]; if (t && t.life > 0) { t.adicionarCondicao({ nome: "Vulnerável", duracao: 2 }); pushCombatLog(`* ✦ [Desperta] ${t.name} ficou Vulnerável (2t).`); } } },
+  "Bola de Fogo": { efeito: "Deixa uma poça em chamas: todos os inimigos ficam Queimando por 2 turnos.", aposUsar: (j, ini) => condicaoEmTodos(ini, "Queimando", 2, "A poça em chamas incendeia todos os inimigos (2t).", Math.max(6, Math.floor(j.calcularDanoSkill(j.danoComArma()) * 0.12))) },
+  "Drenar Vida": { efeito: "Também recupera 10% da sua Mana máxima.", aposUsar: (j) => { const g = Math.min(j.maxMana - j.mana, Math.floor(j.maxMana * 0.10)); j.mana += g; pushCombatLog(`* ✦ [Desperta] Drenar Vida também drenou mana (+${g} MP).`); } },
+  "Fúria Berserker": { efeito: "Ao ativar, recupera 12% da Vida máxima.", aposUsar: (j) => { const a = j.life; j.curar(Math.floor(j.maxLife * 0.12)); pushCombatLog(`* ✦ [Desperta] A fúria fecha suas feridas (+${j.life - a} HP).`); } },
+  "Postura Defensiva": { efeito: "Remove suas condições negativas e devolve 10 EP.", aposUsar: (j) => { j.energy = Math.min(j.maxEnergy, j.energy + 10); limparCondicoesNegativas(j, "Postura firme (+10 EP)"); } },
+  "Cura Mágica": { efeito: "Remove todas as suas condições negativas.", aposUsar: (j) => limparCondicoesNegativas(j, "A cura purifica seu corpo") },
+  "Raio Negro": { efeito: "O alvo fica Amedrontado por 1 turno (chefes resistem).", aposUsar: (j, ini, a) => { const t = ini[a]; if (t && t.life > 0) { t.adicionarCondicao({ nome: "Amedrontado", duracao: 1 }); pushCombatLog(`* ✦ [Desperta] O Raio Negro aterroriza ${t.name}.`); } } },
+  "Velocidade": { efeito: "Ao ativar, recupera 20 EP.", aposUsar: (j) => { j.energy = Math.min(j.maxEnergy, j.energy + 20); pushCombatLog(`* ✦ [Desperta] Velocidade: +20 EP.`); } },
+  "Cortes em Leque": { efeito: "Todos os inimigos ficam Sangrando por 2 turnos.", aposUsar: (j, ini) => condicaoEmTodos(ini, "Sangrando", 2, "Os cortes abrem feridas em todos (Sangrando 2t).", Math.max(4, Math.floor(j.danoComArma() * 0.1))) },
+  "Fúria Descontrolada": { efeito: "Ao ativar, recupera 10% da Vida máxima.", aposUsar: (j) => { const a = j.life; j.curar(Math.floor(j.maxLife * 0.10)); pushCombatLog(`* ✦ [Desperta] +${j.life - a} HP.`); } },
+  "Canção Enlouquecedora": { efeito: "Todos os inimigos ficam Vulneráveis por 2 turnos.", aposUsar: (j, ini) => condicaoEmTodos(ini, "Vulnerável", 2, "A canção expõe todos os inimigos (Vulnerável 2t).") },
+  "Mata-Gigantes": { efeito: "O alvo fica Vulnerável por 2 turnos.", aposUsar: (j, ini, a) => { const t = ini[a]; if (t && t.life > 0) { t.adicionarCondicao({ nome: "Vulnerável", duracao: 2 }); pushCombatLog(`* ✦ [Desperta] ${t.name} ficou Vulnerável (2t).`); } } },
+  "Rajada Mística": { efeito: "Todos os inimigos ficam Vulneráveis por 1 turno.", aposUsar: (j, ini) => condicaoEmTodos(ini, "Vulnerável", 1, "Os projéteis rompem as defesas (Vulnerável 1t).") },
+  "Relâmpago": { efeito: "Um segundo inimigo também fica Paralisado por 1 turno.", aposUsar: (j, ini, a) => { const outros = vivosMenos(ini, ini[a]); const t = outros[Math.floor(Math.random() * outros.length)]; if (t) { t.adicionarCondicao({ nome: "Paralisado", duracao: 1 }); pushCombatLog(`* ✦ [Desperta] O raio salta para ${t.name}: Paralisado (1t).`); } } },
+  "Nevasca": { efeito: "Todos os inimigos ficam Vulneráveis por 1 turno.", aposUsar: (j, ini) => condicaoEmTodos(ini, "Vulnerável", 1, "O gelo racha as defesas (Vulnerável 1t).") },
+  "Grito de Guerra": { efeito: "Remove suas condições negativas.", aposUsar: (j) => limparCondicoesNegativas(j, "O grito te liberta") },
+  "Golpe Duplo": { efeito: "Desfere um terceiro golpe (60% do dano da arma).", aposUsar: (j, ini, a) => golpeExtra(j, ini[a]?.life ? ini[a] : vivosMenos(ini)[0], 0.6, "Terceiro golpe") },
+  "Seta Arcana": { efeito: "A seta ricocheteia em outro inimigo (60% do dano da arma).", aposUsar: (j, ini, a) => { const o = vivosMenos(ini, ini[a]); golpeExtra(j, o[Math.floor(Math.random() * o.length)], 0.6, "Ricochete"); } },
+  "Lâmina Envenenada": { efeito: "O alvo também fica Vulnerável por 2 turnos.", aposUsar: (j, ini, a) => { const t = ini[a]; if (t && t.life > 0) { t.adicionarCondicao({ nome: "Vulnerável", duracao: 2 }); pushCombatLog(`* ✦ [Desperta] O veneno amolece ${t.name} (Vulnerável 2t).`); } } },
+  "Barreira Arcana": { efeito: "Ao ativar, recupera 15 de Mana.", aposUsar: (j) => { j.mana = Math.min(j.maxMana, j.mana + 15); pushCombatLog(`* ✦ [Desperta] Barreira Arcana: +15 MP.`); } },
+  "Execução": { efeito: "Se o alvo morrer, recupera 15% da Vida e 20 EP.", aposUsar: (j, ini, a) => { const t = ini[a]; if (t && t.life <= 0) { const v = j.life; j.curar(Math.floor(j.maxLife * 0.15)); j.energy = Math.min(j.maxEnergy, j.energy + 20); pushCombatLog(`* ✦ [Desperta] Execução cumprida: +${j.life - v} HP, +20 EP.`); } } },
+  "Maldição Ancestral": { efeito: "Todos os inimigos ficam Amedrontados por 1 turno (chefes resistem).", aposUsar: (j, ini) => condicaoEmTodos(ini, "Amedrontado", 1, "A maldição se espalha (Amedrontado 1t).") },
+  "Lâmina Fantasma": { efeito: "Um golpe fantasma extra no alvo (50% do dano da arma).", aposUsar: (j, ini, a) => golpeExtra(j, ini[a]?.life ? ini[a] : vivosMenos(ini)[0], 0.5, "Golpe fantasma") },
+  "Cometa": { efeito: "A cratera arde: todos os inimigos ficam Queimando por 2 turnos.", aposUsar: (j, ini) => condicaoEmTodos(ini, "Queimando", 2, "A cratera em chamas queima todos (2t).", Math.max(8, Math.floor(j.calcularDanoSkill(j.danoComArma()) * 0.15))) },
+  "Juízo Final": { efeito: "Os sobreviventes ficam Vulneráveis por 2 turnos.", aposUsar: (j, ini) => condicaoEmTodos(ini, "Vulnerável", 2, "O julgamento expõe os sobreviventes (Vulnerável 2t).") },
+  // Passivas: o efeito desperto age onde a passiva age
+  "Renascer das Cinzas": { efeito: "Pode renascer 2 vezes por combate." },
+  "Eco Primordial": { efeito: "Um Eco pode ecoar de novo (até 3 seguidos)." },
+  "Regeneração": { efeito: "Também regenera 3% da Mana e da Energia por turno." },
+};
+
+/** A habilidade está no nível 3 e tem um efeito desperto ainda não liberado. */
+export function podeDespertar(h: Habilidade): boolean {
+  return h.nivel === 3 && !h.desperta && !!DESPERTAS[h.nome];
+}
+
+/** Aplica o efeito desperto de uma habilidade ativa (chamado após um uso bem-sucedido). */
+export function aplicarDesperta(h: Habilidade, jogador: mainCharacter, inimigos: enemy[], alvo: number): void {
+  if (!h.desperta) return;
+  DESPERTAS[h.nome]?.aposUsar?.(jogador, inimigos, alvo);
 }
 
 /** Cria sempre novas instâncias v1 para evitar que upgrades vazem entre runs diferentes. */
@@ -1487,6 +1644,10 @@ export function criarCatalogoHabilidades(): Habilidade[] {
     new RenascerDasCinzas(),
     new JuizoFinal(),
     new EcoPrimordial(),
+    new ContragolpePerfeito(),
+    new OlhoDaTempestade(),
+    new EcoInfinito(),
+    new SangueFrio(),
   ];
 }
 
@@ -1498,6 +1659,8 @@ export function sortearTresHabilidades(
   habilidadesAprendidas: Habilidade[] = [],
   classeJogador: string = "",
   luck: number = 0,
+  /** Fase 6: chance (0–100) de carta MÍTICA (Arcano e Calamidade); 0 tira as Míticas do sorteio. */
+  chanceMitica: number = 0,
 ): Habilidade[] {
   const nomesAprendidos = new Set(habilidadesAprendidas.map((h) => h.nome));
 
@@ -1509,7 +1672,8 @@ export function sortearTresHabilidades(
       (h) =>
         !nomesAprendidos.has(h.nome) &&
         !passivasIniciaisDeClasse.has(h.nome) &&
-        (!h.classeExclusiva || h.classeExclusiva === classeJogador),
+        (!h.classeExclusiva || h.classeExclusiva === classeJogador) &&
+        (h.raridade !== "MITICA" || chanceMitica > 0),
     )
     .sort(() => Math.random() - 0.5);
 
@@ -1521,7 +1685,9 @@ export function sortearTresHabilidades(
     let raridadeAlvo: Raridade = "COMUM";
     const roll = Math.random() * 100;
 
-    if (nivel >= 15 && roll <= 1.5 + bonusSorte * 0.15) {
+    if (chanceMitica > 0 && nivel >= 6 && Math.random() * 100 <= chanceMitica + bonusSorte * 0.1) {
+      raridadeAlvo = "MITICA";
+    } else if (nivel >= 15 && roll <= 1.5 + bonusSorte * 0.15) {
       raridadeAlvo = "UNICA";
     } else if (nivel >= 10 && roll <= 5 + bonusSorte * 0.4) {
       raridadeAlvo = "LENDARIA";
@@ -1532,6 +1698,9 @@ export function sortearTresHabilidades(
     }
 
     let indexAchado = pool.findIndex((h) => h.raridade === raridadeAlvo);
+    // Sem Mítica sorteada, a carta comum do sorteio não pode cair numa Mítica por acidente
+    if (indexAchado === -1 && raridadeAlvo === "MITICA") indexAchado = pool.findIndex((h) => h.raridade === "LENDARIA");
+    if (indexAchado === -1) indexAchado = pool.findIndex((h) => h.raridade !== "MITICA");
     if (indexAchado === -1 && raridadeAlvo === "UNICA") indexAchado = pool.findIndex((h) => h.raridade === "LENDARIA");
     if (indexAchado === -1 && (raridadeAlvo === "UNICA" || raridadeAlvo === "LENDARIA")) indexAchado = pool.findIndex((h) => h.raridade === "EPICA");
     if (indexAchado === -1 && (raridadeAlvo === "UNICA" || raridadeAlvo === "LENDARIA" || raridadeAlvo === "EPICA")) {

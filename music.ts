@@ -1,7 +1,10 @@
 // Gerenciador de Áudio para RogueText
 
 export type TrackName = "title" | "dungeon" | "boss";
-export type SfxName = "hover" | "parry" | "hit";
+export type SfxName =
+  | "hover" | "parry" | "hit"
+  | "critico" | "parryPerfeito" | "parryParcial" | "dano" | "debuff" | "pocao"
+  | "bau" | "magia" | "forja" | "equipar" | "derrota";
 
 const tracks: Record<TrackName, string> = {
   title: "/ost/xDeviruchi - Title Theme .wav",
@@ -9,10 +12,22 @@ const tracks: Record<TrackName, string> = {
   boss: "/ost/xDeviruchi - Decisive Battle.wav"
 };
 
-const sfxFiles: Record<SfxName, string> = {
+/** Sons com mais de um arquivo tocam uma variação aleatória a cada vez. */
+export const sfxFiles: Record<SfxName, string | string[]> = {
   hover: "/ost/sounds/Menu Selection Click.wav",
   parry: "/ost/sounds/sd_0.wav",
-  hit: "/ost/sounds/hit01.wav"
+  hit: "/ost/sounds/hit01.wav",
+  critico: [1, 2, 3, 4, 5].map(n => `/ost/sounds/critico-${n}.wav`),
+  parryPerfeito: "/ost/sounds/parry-perfeito.wav",
+  parryParcial: "/ost/sounds/parry-perfeito.wav",
+  dano: "/ost/sounds/jogador-dano.wav",
+  debuff: "/ost/sounds/debuff.wav",
+  pocao: "/ost/sounds/beber-pocao.wav",
+  bau: "/ost/sounds/abrir-bau.wav",
+  magia: "/ost/sounds/usar-magia.wav",
+  forja: "/ost/sounds/forjar-arma.wav",
+  equipar: "/ost/sounds/equipar-arma.wav",
+  derrota: "/ost/sounds/perder-expedicao.wav",
 };
 
 export let musicVolume: number = 0.05;
@@ -67,16 +82,38 @@ export function playMusic(track: TrackName) {
   }
 }
 
-const sfxInstances = {
-  hover: new Audio(sfxFiles.hover),
-  parry: new Audio(sfxFiles.parry),
-  hit: new Audio(sfxFiles.hit)
+/**
+ * Ajuste por som, sobre o volume de efeitos do jogador. Os arquivos vêm de pacotes diferentes,
+ * com volumes bem diferentes (medidos com ffmpeg volumedetect); isto os nivela.
+ * `velocidade` < 1 deixa o som mais grave (o parry parcial é o perfeito, mais baixo e grave).
+ */
+const AJUSTE_SFX: Partial<Record<SfxName, { ganho: number; velocidade?: number }>> = {
+  critico: { ganho: 0.6 },
+  parryPerfeito: { ganho: 0.3 },
+  parryParcial: { ganho: 0.22, velocidade: 0.8 },
+  dano: { ganho: 0.3 },
+  debuff: { ganho: 0.35 },
+  pocao: { ganho: 0.5 },
+  bau: { ganho: 0.6 },
+  magia: { ganho: 0.45 },
+  forja: { ganho: 0.3 },
+  equipar: { ganho: 0.35 },
+  derrota: { ganho: 0.45 },
 };
 
-export function playSfx(type: SfxName) {
+const sfxInstances = Object.fromEntries(
+  (Object.entries(sfxFiles) as [SfxName, string | string[]][]).map(([nome, arq]) => [nome, (Array.isArray(arq) ? arq : [arq]).map(a => new Audio(a))]),
+) as Record<SfxName, HTMLAudioElement[]>;
+
+/** Toca um efeito sonoro. `atrasoMs` evita que dois sons do mesmo instante se atropelem. */
+export function playSfx(type: SfxName, atrasoMs = 0) {
   if (isMuted) return;
-  const sfx = sfxInstances[type];
-  sfx.volume = sfxVolume;
+  if (atrasoMs > 0) { setTimeout(() => playSfx(type), atrasoMs); return; }
+  const variacoes = sfxInstances[type];
+  const sfx = variacoes[Math.floor(Math.random() * variacoes.length)]!;
+  const ajuste = AJUSTE_SFX[type];
+  sfx.volume = Math.min(1, sfxVolume * (ajuste?.ganho ?? 1));
+  if (ajuste?.velocidade) { sfx.preservesPitch = false; sfx.playbackRate = ajuste.velocidade; }
   sfx.currentTime = 0;
   sfx.play().catch(() => {});
 }

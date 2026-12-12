@@ -10,7 +10,7 @@
 import { playSfx } from "./music.js";
 import type { PadraoArenaEsquiva } from "./bossMechanics.js";
 import {
-  abrirOverlayDefesa, atrasoDeEntrada, cabecalhoDefesa, tremerOverlay, COR_RESULTADO, multJanelaDourada,
+  abrirOverlayDefesa, atrasoDeEntrada, cabecalhoDefesa, tremerOverlay, COR_RESULTADO, multJanelaDourada, rupturaAtual, multVelocidadeDefesa,
   type ResultadoParry,
 } from "./parry.js";
 
@@ -125,6 +125,8 @@ export function iniciarMinigameDefesa(tipo: TipoMinigame, config: MinigameConfig
   }
 
   const finalizar = (r: ResultadoMinigame) => {
+    if (r.resultado === "PERFEITO") playSfx("parryPerfeito");
+    else if (r.resultado === "PARCIAL") playSfx("parryParcial");
     const label = overlay.querySelector<HTMLElement>("#parry-label");
     if (label) {
       label.textContent = `${rotuloResultado(r.resultado)} ${r.detalhe}`;
@@ -158,7 +160,7 @@ interface Projetil { x: number; y: number; vx: number; vy: number; el: HTMLEleme
 function jogarEsquiva(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim: (r: ResultadoMinigame) => void) {
   const duracao = 3500 + Math.random() * 500;
   const padrao: PadraoArenaEsquiva = cfg.padraoArena ?? "PADRAO";
-  const intervaloSpawn = cfg.nivel === 2 ? 185 : cfg.nivel === 1 ? 230 : 280;
+  const intervaloSpawn = (cfg.nivel === 2 ? 185 : cfg.nivel === 1 ? 230 : 280) / multVelocidadeDefesa;
   // Agilidade: base 95 px/s, DEX dá até +30, Velocidade +20%, ajustado pelo clima (Geada Nv.3 = -5%)
   const velAvatar = (95 + Math.min(30, cfg.destreza * 1.5)) * (cfg.velocidade ? 1.2 : 1) * (cfg.multVelocidadeAvatar ?? 1);
   const dicaVento = padrao === "AVALANCHE" ? ` · <span style="color:#4fc3f7;">vento glacial lateral!</span>` : "";
@@ -280,7 +282,7 @@ function jogarEsquiva(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, f
     }
     for (let i = projeteis.length - 1; i >= 0; i--) {
       const p = projeteis[i]!;
-      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.x += p.vx * dt * multVelocidadeDefesa; p.y += p.vy * dt * multVelocidadeDefesa;
       if (p.y > ARENA_A + 12 || p.y < -14 || p.x < -14 || p.x > ARENA_L + 14) {
         p.el.remove(); projeteis.splice(i, 1); continue;
       }
@@ -319,7 +321,7 @@ const RUNAS = ["W", "A", "S", "D", "Q", "E"] as const;
 function jogarSelo(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim: (r: ResultadoMinigame) => void) {
   const qtd = cfg.qtdAlvosFixo ?? (cfg.nivel === 2 ? 6 : cfg.nivel === 1 ? 5 : 4);
   const tempoBase = 2400 + Math.random() * 800;
-  const tempo = tempoBase + (cfg.inteligencia >= 18 ? 400 : 0);
+  const tempo = (tempoBase + (cfg.inteligencia >= 18 ? 400 : 0)) / multVelocidadeDefesa;
   const sequencia: string[] = [];
   for (let i = 0; i < qtd; i++) {
     let r: string;
@@ -416,7 +418,7 @@ interface Mira { x: number; y: number; nasce: number; vida: number; el: HTMLElem
 
 function jogarMira(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim: (r: ResultadoMinigame) => void) {
   const qtd = cfg.qtdAlvosFixo ?? (cfg.nivel === 2 ? 5 + Math.floor(Math.random() * 2) : cfg.nivel === 1 ? 4 : 3);
-  const multVel = cfg.velMiraMult ?? 1;
+  const multVel = (cfg.velMiraMult ?? 1) * multVelocidadeDefesa;
   const total = (3400 + Math.random() * 800) / multVel;
   const intervalo = total / qtd;
   const vida = Math.min(1900, Math.max(1250, intervalo * 1.9)) / Math.sqrt(multVel);
@@ -429,7 +431,7 @@ function jogarMira(overlay: HTMLElement, ciclo: Ciclo, cfg: MinigameConfig, fim:
         <div class="mg-arena mg-mira-area" id="mg-mira" style="width:${MIRA_L}px; height:${MIRA_A}px;"><div class="mg-mira-aviso" id="mg-mira-aviso">🖱<br>PEGUE O MOUSE!</div></div>
       </div>
       <div class="mg-pips" id="mg-pips">${Array.from({ length: qtd }, () => `<span>□</span>`).join(" ")}</div>
-      <div id="parry-legend"><span class="perfeito">anel dourado = 0%</span> <span class="parcial">cedo/tarde = 50%</span> <span style="color:#ff6b6b;">expirou = 100%</span></div>
+      <div id="parry-legend"><span class="perfeito">anel dourado = ${Math.round(rupturaAtual * 100)}%</span> <span class="parcial">cedo/tarde = 50%</span> <span style="color:#ff6b6b;">expirou = 100%</span></div>
     </div>`;
 
   const area = overlay.querySelector<HTMLElement>("#mg-mira")!;

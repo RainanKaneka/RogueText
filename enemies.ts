@@ -7,6 +7,13 @@ import {
   registrarContrajogoSoberano,
   processarTurnoPassivaBoss,
 } from "./bossMechanics.js";
+import { AFIXOS, REDUCAO_BLINDADO, GOLPES_BLINDAGEM, REFLEXO_ESPINHOSO, CURA_REGENERANTE, type IdAfixo } from "./affixes.js";
+import { duracaoComPeste } from "./agouros.js";
+
+/** De onde vem o dano que o inimigo está recebendo (afixos Espinhoso e Anulador). */
+export type OrigemDano = "BASICO" | "HABILIDADE" | "OUTRO";
+/** Estado da 2ª fase que as dificuldades dão aos chefes dos andares 1–9. */
+export type FaseDificuldade = "NAO" | "ESPERA" | "ATIVA";
 
 export class enemy {
   public life: number = 0;
@@ -19,12 +26,30 @@ export class enemy {
   public isBoss: boolean = false;
   /** Multiplicador de dano recebido por chefes (marco Caçador de Chefes). Definido no início de cada run. */
   static multDanoContraChefes = 1;
+  /** Fase 5: dano extra do jogador vindo de Juramentos (Fio Jurado) e Runas da Fúria. */
+  static multDanoJogador = 1;
+  /** Fase 6: Relíquia Coroa do Eclipse (+4% de dano por sala do andar). */
+  static multDanoSala = 1;
   public jaCaiu: boolean = false;
   public isElite: boolean = false;
   /** Ação anunciada para o próximo turno inimigo (exibida como tag retrô). */
   public intencao: IntencaoInimigo | null = null;
   /** Última intenção executada — evita repetir golpes pesados/guarda/cura em sequência. */
   public ultimaIntencao: TipoIntencao | null = null;
+  /** Afixos das dificuldades (affixes.ts). */
+  public afixos: IdAfixo[] = [];
+  /** Golpes já absorvidos pela blindagem (afixo Blindado). */
+  public golpesBlindagem: number = 0;
+  /** O Anulador já anulou uma habilidade neste combate. */
+  public anuladorUsado: boolean = false;
+  /** Turnos em que o inimigo chegou a agir (Veloz, Invocador, 2ª fase). */
+  public turnosAgidos: number = 0;
+  public faseDificuldade: FaseDificuldade = "NAO";
+  public turnoEntradaFase2: number = 0;
+  /** Origem do dano em curso: o Controller marca ataques básicos e habilidades. */
+  static origemDano: OrigemDano = "OUTRO";
+  /** Chamado quando um Espinhoso devolve dano ao jogador. */
+  static aoRefletirEspinhos: ((dano: number, ini: enemy) => void) | null = null;
 
   constructor(name: string, attack: number, life: number, isBoss: boolean = false) {
     this.life = life;
@@ -42,14 +67,54 @@ export class enemy {
 
   /** Calcula e aplica o dano recebido considerando Vulnerável (+25% dano) e Guarda (-50% ou customizada). */
   receberDano(danoBruto: number): number {
+    if (this.temAfixo("ANULADOR") && !this.anuladorUsado && enemy.origemDano === "HABILIDADE" && this.life > 0) {
+      this.anuladorUsado = true;
+      pushCombatLog(`! 🚫 [Anulador] ${this.name} anulou a habilidade!`);
+      return 0;
+    }
+    const blindado = this.temAfixo("BLINDADO") && this.golpesBlindagem < GOLPES_BLINDAGEM;
+    const danoFinal = this.preverDano(danoBruto);
+    this.life -= danoFinal;
+    if (blindado) {
+      this.golpesBlindagem++;
+      if (this.golpesBlindagem === GOLPES_BLINDAGEM && this.life > 0) {
+        pushCombatLog(`* 🛡️ A blindagem de ${this.name} quebrou!`);
+      }
+    }
+    if (this.temAfixo("ESPINHOSO") && enemy.origemDano === "BASICO" && danoFinal > 0) {
+      enemy.aoRefletirEspinhos?.(Math.max(1, Math.floor(danoFinal * REFLEXO_ESPINHOSO)), this);
+    }
+    verificarTransicaoFase2Soberano(this);
+    this.verificarFaseDificuldade();
+    return danoFinal;
+  }
+
+  /** Dano que um golpe bruto causaria agora (Vulnerável, guarda, chefe, Blindado), sem aplicar nada. */
+  preverDano(danoBruto: number): number {
     const multVulneravel = this.condicoes.some((c) => c.nome === "Vulnerável") ? 1.25 : 1.0;
     const redGuarda = this.intencao?.reducaoGuarda ?? REDUCAO_GUARDA;
     const multGuarda = this.emGuarda() ? 1 - redGuarda : 1.0;
     const multChefe = this.isBoss ? enemy.multDanoContraChefes : 1.0;
-    const danoFinal = Math.max(1, Math.floor(danoBruto * multVulneravel * multGuarda * multChefe));
-    this.life -= danoFinal;
-    verificarTransicaoFase2Soberano(this);
-    return danoFinal;
+    const blindado = this.temAfixo("BLINDADO") && this.golpesBlindagem < GOLPES_BLINDAGEM;
+    const multBlindado = blindado ? 1 - REDUCAO_BLINDADO : 1.0;
+    return Math.max(1, Math.floor(danoBruto * multVulneravel * multGuarda * multChefe * multBlindado * enemy.multDanoJogador * enemy.multDanoSala));
+  }
+
+  temAfixo(id: IdAfixo): boolean {
+    return this.afixos.includes(id);
+  }
+
+  /** Chefe de andar entra na 2ª fase da dificuldade ao chegar a 50% de vida. */
+  verificarFaseDificuldade(): void {
+    if (this.faseDificuldade !== "ESPERA" || this.life <= 0 || this.life > this.maxLife * 0.5) return;
+    this.faseDificuldade = "ATIVA";
+    this.turnoEntradaFase2 = this.turnosAgidos;
+    pushCombatLog(`! ⚠️ [FASE II] ${this.name} entra em fúria! Golpe PESADO a cada 3 turnos.`);
+  }
+
+  /** A 2ª fase obriga um golpe PESADO a cada 3 turnos (conta o próximo turno). */
+  forcaPesadoFase2(): boolean {
+    return this.faseDificuldade === "ATIVA" && (this.turnosAgidos + 1 - this.turnoEntradaFase2) % 3 === 0;
   }
 
   emGuarda(): boolean {
@@ -67,6 +132,7 @@ export class enemy {
   }
 
   adicionarCondicao(condicao: Condicao): void {
+    condicao = { ...condicao, duracao: duracaoComPeste(condicao.duracao) };
     const danoTick = condicao.danoOpcional ?? condicao.danoPorTurno;
     if (danoTick !== undefined) {
       condicao.danoOpcional = danoTick;
@@ -148,7 +214,13 @@ export class enemy {
         c.stacks = (c.stacks ?? 1) + 1;
       }
     }
+    if (this.temAfixo("REGENERANTE") && this.life > 0 && this.life < this.maxLife) {
+      const cura = Math.min(this.maxLife - this.life, Math.max(1, Math.floor(this.maxLife * CURA_REGENERANTE)));
+      this.life += cura;
+      pushCombatLog(`* 🌿 [${AFIXOS.REGENERANTE.nome}] ${this.name} regenerou ${cura} HP.`);
+    }
     verificarTransicaoFase2Soberano(this);
+    this.verificarFaseDificuldade();
     processarTurnoPassivaBoss(this);
   }
 

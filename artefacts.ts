@@ -897,7 +897,20 @@ export interface IAcessorio {
   passiva?: EquipmentPassive;
   receita?: Record<string, number>; // Materiais para forjar
   exclusivaDe?: string; // Recompensa Exclusiva de Expedição
+  /** Fase 6: Relíquia Calamitosa (só cai do chefe final na Calamidade). */
+  reliquia?: boolean;
 }
+
+/** Fase 6: a Relíquia Calamitosa de cada expedição. */
+export const RELIQUIAS: Record<string, string> = {
+  ancient_dungeon: "Coroa do Eclipse",
+  frost_mountain: "Coração do Inverno Eterno",
+  flame_kingdom: "Brasa Primordial",
+  shadow_realm: "Olho do Vazio",
+};
+export const RELIQUIA_COROA_POR_SALA = 0.04;
+export const RELIQUIA_BRASA_EXPLOSAO = 0.25;
+export const RELIQUIA_OLHO_ROUBO = 0.10;
 
 export const listaArmaduras: Record<string, IArmadura> = {
   // ── Conjunto Inicial (disponível na loja) ─────────────────────────
@@ -1270,6 +1283,67 @@ export const listaAcessorios: Record<string, IAcessorio> = {
       aplicar: (j) => { j.multDanoArma += 0.12; j.multDanoSkill += 0.12; },
       remover: (j) => { j.multDanoArma -= 0.12; j.multDanoSkill -= 0.12; },
     },
+  },
+  // ── Relíquias Calamitosas (Fase 6): troféus da Calamidade que definem a build ──
+  "Coroa do Eclipse": {
+    name: "Coroa do Eclipse",
+    description: "Um diadema negro que bebe a luz do sol morto. A Marca da Calamidade agora também é sua.",
+    raridade: "UNICA",
+    price: 0,
+    bonusStats: { strength: 3, dexterity: 3 },
+    exclusivaDe: "ancient_dungeon",
+    reliquia: true,
+    passiva: {
+      nome: "Eclipse",
+      descricao: `+3 FOR, +3 DES. Seu dano cresce ${Math.round(RELIQUIA_COROA_POR_SALA * 100)}% a cada sala do andar (zera ao derrotar o chefe do andar).`,
+      aplicar: () => { },
+      remover: () => { },
+    },
+  },
+  "Coração do Inverno Eterno": {
+    name: "Coração do Inverno Eterno",
+    description: "Um cristal que nunca derreteu, nem no fim do mundo. Cada golpe certeiro congela a carne do inimigo.",
+    raridade: "UNICA",
+    price: 0,
+    bonusStats: { defense: 6, intelligence: 3 },
+    exclusivaDe: "frost_mountain",
+    reliquia: true,
+    passiva: {
+      nome: "Inverno Eterno",
+      descricao: "+6 DEF, +3 INT. Seus críticos deixam o alvo Vulnerável por 2 turnos (chefes incluídos).",
+      aplicar: () => { },
+      remover: () => { },
+    },
+  },
+  "Brasa Primordial": {
+    name: "Brasa Primordial",
+    description: "A primeira chama, ainda viva dentro de uma pedra. Quem cai perto dela explode.",
+    raridade: "UNICA",
+    price: 0,
+    bonusStats: { strength: 3, intelligence: 3 },
+    exclusivaDe: "flame_kingdom",
+    reliquia: true,
+    passiva: {
+      nome: "Combustão",
+      descricao: `+3 FOR, +3 INT. Inimigos derrotados explodem: ${Math.round(RELIQUIA_BRASA_EXPLOSAO * 100)}% da vida máxima deles em dano aos outros inimigos.`,
+      aplicar: () => { },
+      remover: () => { },
+    },
+  },
+  "Olho do Vazio": {
+    name: "Olho do Vazio",
+    description: "Um olho que não pisca, arrancado do próprio Vazio. Tudo o que você fere alimenta você.",
+    raridade: "UNICA",
+    price: 0,
+    bonusStats: { intelligence: 4, luck: 3 },
+    exclusivaDe: "shadow_realm",
+    reliquia: true,
+    passiva: {
+      nome: "Fome do Vazio",
+      descricao: `+4 INT, +3 SOR. ${Math.round(RELIQUIA_OLHO_ROUBO * 100)}% de roubo de vida, e a cura que passaria da vida máxima vira Mana.`,
+      aplicar: (j) => { j.lifesteal += RELIQUIA_OLHO_ROUBO; },
+      remover: (j) => { j.lifesteal -= RELIQUIA_OLHO_ROUBO; },
+    },
   }
 };
 
@@ -1280,7 +1354,7 @@ export const listaConsumiveis: Record<string, IConsumivel> = {
     price: 50,
     usar: (jogador: mainCharacter) => {
       const antes = jogador.life;
-      jogador.curar(Math.max(30, Math.floor(jogador.maxLife * 0.25)));
+      jogador.curar(Math.floor(Math.max(30, Math.floor(jogador.maxLife * 0.25)) * jogador.multCuraPocao));
       pushCombatLog(`> 🧪 Poção de Cura usada: +${jogador.life - antes} HP.`);
     }
   },
@@ -1311,7 +1385,7 @@ export const listaConsumiveis: Record<string, IConsumivel> = {
         duration: 3,
         onTurn: (j: mainCharacter) => {
           const antes = j.life;
-          j.curar(Math.max(15, Math.floor(j.maxLife * 0.10)));
+          j.curar(Math.floor(Math.max(15, Math.floor(j.maxLife * 0.10)) * j.multCuraPocao));
           pushCombatLog(`* [Cura Gradual] +${j.life - antes} HP.`);
         }
       };

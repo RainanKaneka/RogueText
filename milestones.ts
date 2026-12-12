@@ -40,3 +40,18 @@ export function temMestreFerreiro(save: SaveData): boolean {
 export function temEnciclopediaViva(save: SaveData): boolean {
   return (save.monstrosVistos ?? []).length >= META_MONSTROS_DIARIO;
 }
+
+// ── Fase 6: marcos de dificuldade ─────────────────────────────────
+export const TITULO_CALAMIDADE = "Flagelo da Calamidade";
+export const COR_TITULO_CALAMIDADE = "#ffd43b";
+const maiorDificuldadeVencida = (save: SaveData) => Math.max(0, ...Object.values(save.dificuldadeConcluida ?? {}));
+/** M10 — Pesadelo Vencido: concluir qualquer expedição no Pesadelo. +1 Runa garantida por run e libera as Despertas. */
+export function temPesadeloVencido(save: SaveData): boolean {
+  return maiorDificuldadeVencida(save) >= 2;
+}
+/** M11 — Calamidade Vencida: concluir qualquer expedição na Calamidade. Título e cor de nome especial. */
+export function temCalamidadeVencida(save: SaveData): boolean {
+  return maiorDificuldadeVencida(save) >= 4;
+}
+/** Andares em que a carta de Despertar aparece (ao chegar neles, ou seja, depois do chefe do andar anterior). */
+export const ANDARES_DESPERTAR = [4, 7, 10];

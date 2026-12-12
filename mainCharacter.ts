@@ -5,8 +5,10 @@ import { listaArmas } from "./artefacts.js";
 import type { Condicao } from "./conditions.js";
 import type { enemy } from "./enemies.js";
 import { pushCombatLog } from "./combatLog.js";
-import { multiplicadorRefino } from "./smithing.js";
+import { multiplicadorRefino, multiplicadorGrauArma } from "./smithing.js";
 import { multiplicadorCuraClima, multiplicadorQueimaduraJogadorClima } from "./climate.js";
+import { temAgouro, duracaoComPeste, MULT_CURA_FOME } from "./agouros.js";
+import type { IdRuna } from "./meta.js";
 
 export class mainCharacter extends Attack {
   public life: number = 0;
@@ -51,9 +53,17 @@ export class mainCharacter extends Attack {
   public goldMultiplier: number = 1.0;
   /** Refinamento (+1..+5) das armas, por nome — carregado do save no início da run. */
   public refinosArmas: Record<string, number> = {};
+  /** Grau de cada item nesta run (salvo + itens achados na dificuldade atual). */
+  public grausItens: Record<string, number> = {};
   /** Bônus de janela de Parry vindo de relíquias da run (somado ao bônus de buffs/condições). */
   public bonusJanelaParry: number = 0;
   public bonusCritico: number = 0;
+  /** Fase 5: dano extra dos críticos (Juramento Ponta Fatal): ×2 vira ×(2 + bônus). */
+  public bonusDanoCritico: number = 0;
+  /** Fase 5: multiplicador das poções de cura (Juramento Alquimia). */
+  public multCuraPocao: number = 1;
+  /** Fase 5: runas encaixadas nos itens do loadout desta run. */
+  public runas: Partial<Record<IdRuna, number>> = {};
   /** Verdadeiro enquanto o jogador está em combate ativo (usado pela penalidade térmica de cura). */
   public emCombate: boolean = false;
 
@@ -134,6 +144,7 @@ export class mainCharacter extends Attack {
     if (multClima !== 1.0 && curaFinal > 0) {
       curaFinal = Math.max(1, Math.floor(curaFinal * multClima));
     }
+    if (temAgouro("FOME") && curaFinal > 0) curaFinal = Math.max(1, Math.floor(curaFinal * MULT_CURA_FOME));
 
     this.life = Math.min(this.maxLife, this.life + curaFinal);
   }
@@ -141,12 +152,46 @@ export class mainCharacter extends Attack {
   danoComArma(): number {
     this.sincronizarPassivas();
     const refino = multiplicadorRefino(this.refinosArmas[this.equippedWeapon.name] ?? 0);
-    return Math.max(1, Math.floor((this.equippedWeapon.calcularDano(this) + this.bonusDanoFixo) * this.multDanoArma * refino));
+    const grau = multiplicadorGrauArma(this.grausItens[this.equippedWeapon.name] ?? 0);
+    return Math.max(1, Math.floor((this.equippedWeapon.calcularDano(this) + this.bonusDanoFixo) * this.multDanoArma * refino * grau));
   }
 
   calcularDanoSkill(baseDamage: number): number {
     this.sincronizarPassivas();
     return Math.max(1, Math.floor((baseDamage + this.bonusDanoFixo) * this.multDanoSkill));
+  }
+
+  /** Runa da Sangria: um crítico deixa o alvo Sangrando por 3 turnos. Devolve true se aplicou. */
+  aplicarSangriaRuna(alvo: enemy, danoCausado: number): boolean {
+    if (!(this.runas.SANGRIA ?? 0) || alvo.life <= 0) return false;
+    const tick = Math.max(3, Math.floor(danoCausado * 0.1 * (this.runas.SANGRIA ?? 1)));
+    alvo.adicionarCondicao({ nome: "Sangrando", duracao: 3, danoOpcional: tick });
+    return true;
+  }
+
+  /**
+   * Tudo o que um crítico dispara: Runa da Sangria, Relíquia do Inverno Eterno (Vulnerável 2t)
+   * e a Mítica Olho da Tempestade (ricochete nos outros inimigos). Devolve as tags para o log.
+   */
+  aoCriticar(alvo: enemy, danoCausado: number, inimigos: enemy[] = []): string[] {
+    const tags: string[] = [];
+    if (this.aplicarSangriaRuna(alvo, danoCausado)) tags.push("ᛋ Sangria");
+    if (alvo.life > 0 && this.equippedAccessories.some((a) => a.name === "Coração do Inverno Eterno")) {
+      alvo.adicionarCondicao({ nome: "Vulnerável", duracao: 2 });
+      tags.push("❄ Inverno Eterno");
+    }
+    const olho = this.skills.find((s) => s.nome === "Olho da Tempestade") as (Habilidade & { pct: number }) | undefined;
+    if (olho && danoCausado > 0) {
+      const outros = inimigos.filter((i) => i !== alvo && i.life > 0);
+      const ricochete = Math.max(1, Math.floor(danoCausado * olho.pct));
+      let total = 0;
+      for (const o of outros) total += o.receberDano(ricochete);
+      if (outros.length > 0) {
+        tags.push(`🌀 Ricochete ${total}`);
+        pushCombatLog(`* 🌀 [Olho da Tempestade] O crítico ricocheteia em ${outros.length} inimigo${outros.length > 1 ? "s" : ""}: ${total} de dano.`);
+      }
+    }
+    return tags;
   }
 
   /** Adiciona ou renova um buff ativo garantindo a execução imediata de apply() e reversão limpa na expiração. */
@@ -232,6 +277,11 @@ export class mainCharacter extends Attack {
         cura = Math.max(1, Math.floor(cura * multClima));
       }
       if (cura > 0) {
+        // Relíquia Olho do Vazio: a cura que passaria da vida máxima vira Mana
+        const sobra = this.life + cura - this.maxLife;
+        if (sobra > 0 && this.equippedAccessories.some((a) => a.name === "Olho do Vazio")) {
+          this.mana = Math.min(this.maxMana, this.mana + sobra);
+        }
         this.life = Math.min(this.maxLife, this.life + cura);
       }
     }
@@ -312,6 +362,10 @@ export class mainCharacter extends Attack {
   adicionarCondicao(condicao: Condicao): void {
     const danoTick = condicao.danoOpcional ?? condicao.danoPorTurno;
     if (danoTick !== undefined) condicao.danoOpcional = danoTick;
+    condicao = { ...condicao, duracao: duracaoComPeste(condicao.duracao) };
+    // Runa da Clareza: −1 turno por runa nas condições recebidas (nunca abaixo de 1)
+    const clareza = this.runas.CLAREZA ?? 0;
+    if (clareza > 0 && condicao.duracao > 1) condicao.duracao = Math.max(1, condicao.duracao - clareza);
 
     const existe = this.condicoes.find((c) => c.nome === condicao.nome);
     if (existe) {

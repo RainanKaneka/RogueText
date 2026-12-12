@@ -19,7 +19,10 @@ export interface SaveData {
   acessoriosEquipados?: string[];
   itemSeguroEquipado?: string | undefined;
   armaEquipada?: string;
+  /** Legado: chegadas por andar sem separar expedição/dificuldade (vale só para o Normal). */
   historicoAndares?: Record<number, number>;
+  /** Chegadas por andar em cada "expedição#dificuldade" — base da Viagem Rápida. */
+  historicoAndaresPorModo?: Record<string, Record<number, number>>;
   expedicoesConcluidas?: string[];
   /** Maior dificuldade concluída em cada expedição (0 = Normal … 4 = Calamidade). */
   dificuldadeConcluida?: Record<string, number>;
@@ -31,6 +34,14 @@ export interface SaveData {
   itensVistos?: string[];
   /** Nível de refinamento (+1 a +5) por nome de arma. Perder a última cópia da arma perde o refino. */
   refinos?: Record<string, number>;
+  /** Grau (0–4) por nome de item. Perder a última cópia do item perde o Grau. */
+  graus?: Record<string, number>;
+  /** Ecos (moeda do Altar dos Juramentos). */
+  ecos?: number;
+  /** Nível de cada nó do Altar dos Juramentos. */
+  juramentos?: Record<string, number>;
+  /** Runas encaixadas por nome de item (na ordem dos encaixes). Perder a última cópia perde as runas. */
+  encaixes?: Record<string, string[]>;
   /** Habilidades fixadas como favoritas no menu de combate (ocupam as primeiras teclas). */
   skillsFavoritas?: string[];
   /** Última expedição jogada (o Lobby sugere voltar nela). */
@@ -162,13 +173,35 @@ export function registrarItemVisto(itemId: string): void {
   }
 }
 
-export function registrarChegadaAndar(andar: number): void {
+/** Chave do histórico de andares: cada expedição em cada dificuldade tem o seu. */
+export const chaveModoAndares = (expedicaoId: string, dificuldade: number): string => `${expedicaoId}#${dificuldade}`;
+
+/** Chegadas para um andar liberar a Viagem Rápida até ele. */
+export const CHEGADAS_VIAGEM_RAPIDA = 10;
+
+export function registrarChegadaAndar(andar: number, expedicaoId: string, dificuldade: number): void {
   const save = lerSave();
-  if (!save.historicoAndares) {
-    save.historicoAndares = {};
-  }
-  save.historicoAndares[andar] = (save.historicoAndares[andar] || 0) + 1;
+  const chave = chaveModoAndares(expedicaoId, dificuldade);
+  const porModo = save.historicoAndaresPorModo ?? {};
+  const hist = porModo[chave] ?? {};
+  hist[andar] = (hist[andar] || 0) + 1;
+  porModo[chave] = hist;
+  save.historicoAndaresPorModo = porModo;
   salvarSave(save);
+}
+
+/**
+ * Andares (>1) liberados para a Viagem Rápida nesta expedição e dificuldade, do maior para o menor.
+ * O histórico antigo (sem dificuldade) só conta no Normal, onde ele foi feito.
+ */
+export function andaresViagemRapida(expedicaoId: string, dificuldade: number, maxAndar: number): number[] {
+  const save = lerSave();
+  const hist = save.historicoAndaresPorModo?.[chaveModoAndares(expedicaoId, dificuldade)] ?? {};
+  const legado = dificuldade === 0 ? (save.historicoAndares ?? {}) : {};
+  const andares = new Set([...Object.keys(hist), ...Object.keys(legado)].map(Number));
+  return [...andares]
+    .filter(a => a > 1 && a <= maxAndar && ((hist[a] ?? 0) + (legado[a] ?? 0)) >= CHEGADAS_VIAGEM_RAPIDA)
+    .sort((a, b) => b - a);
 }
 
 export function adicionarGold(quantidade: number): void {
@@ -223,6 +256,11 @@ export function removerItemExtra(nomeItem: string): void {
   
   const iAcc = save.acessoriosExtras.indexOf(nomeItem);
   if (!removido && iAcc !== -1) { save.acessoriosExtras.splice(iAcc, 1); removido = true; }
+
+  // Sem cópias restantes do item: o Grau se perde junto
+  const aindaTem = save.armasExtras.includes(nomeItem) || save.armadurasExtras.includes(nomeItem) || save.acessoriosExtras.includes(nomeItem);
+  if (removido && !aindaTem && save.graus?.[nomeItem]) delete save.graus[nomeItem];
+  if (removido && !aindaTem && save.encaixes?.[nomeItem]) delete save.encaixes[nomeItem];
   
   if (removido) salvarSave(save);
 }
@@ -348,6 +386,28 @@ export function definirRefino(nomeArma: string, nivel: number): void {
   salvarSave(save);
 }
 
+export function lerGraus(): Record<string, number> {
+  return { ...(lerSave().graus ?? {}) };
+}
+
+export function definirGrau(nomeItem: string, grau: number): void {
+  const save = lerSave();
+  if (!save.graus) save.graus = {};
+  if (grau <= 0) delete save.graus[nomeItem];
+  else save.graus[nomeItem] = grau;
+  salvarSave(save);
+}
+
+/** Item trazido de uma run: fica com o maior Grau entre o que já tinha e o da dificuldade. */
+export function registrarGrauItem(nomeItem: string, grau: number): void {
+  if (grau <= 0) return;
+  const save = lerSave();
+  const atual = save.graus?.[nomeItem] ?? 0;
+  if (grau <= atual) return;
+  save.graus = { ...(save.graus ?? {}), [nomeItem]: grau };
+  salvarSave(save);
+}
+
 export function lerSkillsFavoritas(): string[] {
   return [...(lerSave().skillsFavoritas ?? [])];
 }
@@ -418,4 +478,63 @@ export function alternarAlvoDeCaca(tipo: AlvoDeCaca["tipo"], nome: string): Alvo
   const novo: AlvoDeCaca = { tipo, nome };
   definirAlvoDeCaca(novo);
   return novo;
+}
+
+// =====================================================================
+// FASE 5 — Ecos, Juramentos, Runas encaixadas, Refino alto
+// =====================================================================
+
+export function lerEcos(): number {
+  return lerSave().ecos ?? 0;
+}
+
+export function adicionarEcos(qtd: number): void {
+  if (qtd <= 0) return;
+  const save = lerSave();
+  save.ecos = (save.ecos ?? 0) + qtd;
+  salvarSave(save);
+}
+
+export function lerJuramentos(): Record<string, number> {
+  return { ...(lerSave().juramentos ?? {}) };
+}
+
+/** Gasta `custo` Ecos e sobe o nó para `nivel`. Devolve false se faltar Ecos. */
+export function comprarJuramento(id: string, nivel: number, custo: number): boolean {
+  const save = lerSave();
+  if ((save.ecos ?? 0) < custo) return false;
+  save.ecos = (save.ecos ?? 0) - custo;
+  save.juramentos = { ...(save.juramentos ?? {}), [id]: nivel };
+  salvarSave(save);
+  return true;
+}
+
+export function lerEncaixes(): Record<string, string[]> {
+  const e = lerSave().encaixes ?? {};
+  return Object.fromEntries(Object.entries(e).map(([k, v]) => [k, [...v]]));
+}
+
+/**
+ * Encaixa uma runa (tirada dos materiais do Lobby) no encaixe `slot` do item.
+ * Se o encaixe já tinha runa, a antiga é destruída. Devolve o nome da runa destruída (ou null).
+ */
+export function encaixarRuna(item: string, slot: number, runa: string): { ok: boolean; destruida: string | null } {
+  const save = lerSave();
+  const drops = save.drops ?? {};
+  if ((drops[runa] ?? 0) <= 0) return { ok: false, destruida: null };
+  drops[runa] = (drops[runa] ?? 0) - 1;
+  if (drops[runa]! <= 0) delete drops[runa];
+  save.drops = drops;
+  const lista = [...(save.encaixes?.[item] ?? [])];
+  const destruida = lista[slot] ?? null;
+  while (lista.length < slot) lista.push("");
+  lista[slot] = runa;
+  save.encaixes = { ...(save.encaixes ?? {}), [item]: lista };
+  salvarSave(save);
+  return { ok: true, destruida: destruida || null };
+}
+
+/** Refino +6 a +10: liberado ao concluir qualquer expedição no Arcano (ou acima). */
+export function refinoAltoLiberado(save: SaveData = lerSave()): boolean {
+  return Object.values(save.dificuldadeConcluida ?? {}).some(d => d >= 3);
 }

@@ -162,14 +162,42 @@ export interface InfoDificuldade {
   /** Andares somados ao andar efetivo do loot. */
   bonusLoot: number;
   frase: string;
+  /** Multiplicador do peso das salas de Elite nas encruzilhadas. */
+  multElite: number;
+  /** Afixos de cada Elite. */
+  afixosElite: number;
+  /** Chance de um inimigo comum vir com 1 afixo. */
+  chanceAfixoComum: number;
+  /** Fração do dano que ainda passa num PERFEITO. */
+  ruptura: number;
+  /** Multiplicador da cura das fogueiras. */
+  multCuraFogueira: number;
+  /** Chefes dos andares 1–9 ganham 2ª fase a 50% de vida. */
+  faseChefes: boolean;
+  /** Multiplicador da janela dourada da defesa. */
+  multJanelaDourada: number;
+  /** Fase 4 (Arcano+): Agouros sorteados por andar (1; 2 do andar 6 em diante). */
+  agouros: boolean;
+  /** Ritmo dos minigames de defesa (1,2 = 20% mais rápidos). */
+  multVelocidadeDefesa: number;
+  /** Itens a menos no mercador ambulante. */
+  itensMercadorMenos: number;
+  /** Multiplicador dos preços do mercador. */
+  multPrecoMercador: number;
+  /** Marca da Calamidade: +dano dos inimigos por sala sem derrotar o chefe do andar. */
+  marcaCalamidade: number;
+  /** O item no Espaço Seguro é preservado ao morrer. */
+  espacoSeguro: boolean;
+  /** O chefe final ganha a 3ª fase (a 25% de vida). */
+  faseTresChefeFinal: boolean;
 }
 
 export const DIFICULDADES: readonly InfoDificuldade[] = [
-  { nome: "Normal", cor: "#bdbdbd", vida: 1, ataque: 1, ouro: 1, xp: 1, bonusLoot: 0, frase: "A expedição como ela é." },
-  { nome: "Desafiador", cor: "#69db7c", vida: 1.5, ataque: 1.25, ouro: 1.5, xp: 1.3, bonusLoot: 1, frase: "Os caçadores notaram você." },
-  { nome: "Pesadelo", cor: "#ff6b6b", vida: 2.6, ataque: 1.6, ouro: 2.2, xp: 1.6, bonusLoot: 2, frase: "A masmorra reage." },
-  { nome: "Arcano", cor: "#9b8cff", vida: 4.8, ataque: 2.1, ouro: 3.2, xp: 2.0, bonusLoot: 3, frase: "A realidade dobra." },
-  { nome: "Calamidade", cor: "#ffd43b", vida: 9, ataque: 2.8, ouro: 4.5, xp: 2.5, bonusLoot: 4, frase: "Fim do mundo." },
+  { nome: "Normal", cor: "#bdbdbd", vida: 1, ataque: 1, ouro: 1, xp: 1, bonusLoot: 0, frase: "A expedição como ela é.", multElite: 1, afixosElite: 0, chanceAfixoComum: 0, ruptura: 0, multCuraFogueira: 1, faseChefes: false, multJanelaDourada: 1, agouros: false, multVelocidadeDefesa: 1, itensMercadorMenos: 0, multPrecoMercador: 1, marcaCalamidade: 0, espacoSeguro: true, faseTresChefeFinal: false },
+  { nome: "Desafiador", cor: "#69db7c", vida: 1.5, ataque: 1.05, ouro: 1.5, xp: 1.3, bonusLoot: 1, frase: "Os caçadores notaram você.", multElite: 1.5, afixosElite: 1, chanceAfixoComum: 0, ruptura: 0, multCuraFogueira: 0.75, faseChefes: false, multJanelaDourada: 1, agouros: false, multVelocidadeDefesa: 1, itensMercadorMenos: 0, multPrecoMercador: 1, marcaCalamidade: 0, espacoSeguro: true, faseTresChefeFinal: false },
+  { nome: "Pesadelo", cor: "#ff6b6b", vida: 2.6, ataque: 1.6, ouro: 2.2, xp: 1.6, bonusLoot: 2, frase: "A masmorra reage.", multElite: 1.5, afixosElite: 2, chanceAfixoComum: 0.25, ruptura: 0.1, multCuraFogueira: 0.75, faseChefes: true, multJanelaDourada: 0.9, agouros: false, multVelocidadeDefesa: 1, itensMercadorMenos: 0, multPrecoMercador: 1, marcaCalamidade: 0, espacoSeguro: true, faseTresChefeFinal: false },
+  { nome: "Arcano", cor: "#9b8cff", vida: 4.8, ataque: 2.1, ouro: 3.2, xp: 2.0, bonusLoot: 3, frase: "A realidade dobra.", multElite: 1.5, afixosElite: 2, chanceAfixoComum: 0.25, ruptura: 0.2, multCuraFogueira: 0.75, faseChefes: true, multJanelaDourada: 0.9, agouros: true, multVelocidadeDefesa: 1.2, itensMercadorMenos: 1, multPrecoMercador: 1.25, marcaCalamidade: 0, espacoSeguro: true, faseTresChefeFinal: false },
+  { nome: "Calamidade", cor: "#ffd43b", vida: 9, ataque: 2.9, ouro: 4.5, xp: 2.5, bonusLoot: 4, frase: "Fim do mundo.", multElite: 1.5, afixosElite: 3, chanceAfixoComum: 1, ruptura: 0.3, multCuraFogueira: 0.5, faseChefes: true, multJanelaDourada: 0.9, agouros: true, multVelocidadeDefesa: 1.2, itensMercadorMenos: 1, multPrecoMercador: 1.25, marcaCalamidade: 0.04, espacoSeguro: false, faseTresChefeFinal: true },
 ];
 
 export const DIFICULDADE_MAX = (DIFICULDADES.length - 1) as Dificuldade;
@@ -179,3 +207,30 @@ export const infoDificuldade = (d: number): InfoDificuldade =>
 
 /** "×2,6" — multiplicador no formato do jogo. */
 export const formatarMult = (m: number): string => `×${String(Math.round(m * 100) / 100).replace(".", ",")}`;
+
+/** Regras ativas da dificuldade, em linhas curtas (cartaz da expedição). */
+export function regrasDificuldade(d: InfoDificuldade): string[] {
+  const r: string[] = [];
+  const grau = DIFICULDADES.indexOf(d);
+  if (grau > 0) {
+    const rom = ["0", "I", "II", "III", "IV"][grau] ?? String(grau);
+    r.push(`Itens caem com Grau ${rom} ${"◆".repeat(grau)} · chefes e elites deixam Fragmento de Grau ${rom}`);
+    const exclusivas = [d.ouro > 1 ? "Ecos" : "", d.ruptura > 0 ? "Runas" : "", d.agouros ? "Pó Estelar" : ""].filter(Boolean);
+    if (exclusivas.length) r.push(`Recompensas novas: ${exclusivas.join(" · ")}`);
+  }
+  if (d.multElite > 1) r.push(`+${Math.round((d.multElite - 1) * 100)}% de salas de Elite`);
+  if (d.afixosElite > 0) r.push(`Elites com ${d.afixosElite} afixo${d.afixosElite > 1 ? "s" : ""}`);
+  if (d.chanceAfixoComum >= 1) r.push("Todo inimigo comum com 1 afixo");
+  else if (d.chanceAfixoComum > 0) r.push(`Inimigos comuns: ${Math.round(d.chanceAfixoComum * 100)}% de chance de 1 afixo`);
+  if (d.ruptura > 0) r.push(`Ruptura ${Math.round(d.ruptura * 100)}%: o PERFEITO deixa passar parte do dano`);
+  if (d.faseChefes) r.push("Chefes dos andares ganham 2ª fase");
+  if (d.multJanelaDourada < 1) r.push(`Janela dourada ${Math.round((1 - d.multJanelaDourada) * 100)}% menor`);
+  if (d.multCuraFogueira < 1) r.push(`Fogueiras curam ${Math.round((1 - d.multCuraFogueira) * 100)}% menos`);
+  if (d.agouros) r.push("Agouros: 1 por andar (2 do andar 6 em diante)");
+  if (d.multVelocidadeDefesa > 1) r.push(`Minigames de defesa ${Math.round((d.multVelocidadeDefesa - 1) * 100)}% mais rápidos`);
+  if (d.itensMercadorMenos > 0 || d.multPrecoMercador > 1) r.push(`Mercador: ${d.itensMercadorMenos} item a menos e preços +${Math.round((d.multPrecoMercador - 1) * 100)}%`);
+  if (d.marcaCalamidade > 0) r.push(`Marca da Calamidade: inimigos +${Math.round(d.marcaCalamidade * 100)}% de dano por sala até o chefe do andar cair`);
+  if (!d.espacoSeguro) r.push("O Espaço Seguro não funciona: morrer é perder tudo");
+  if (d.faseTresChefeFinal) r.push("O chefe final ganha uma 3ª fase a 25% de vida");
+  return r;
+}

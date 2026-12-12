@@ -1,28 +1,43 @@
 import { mainCharacter } from "./mainCharacter.js";
 import { enemy, battleEnemies } from "./enemies.js";
+import { RELIQUIAS as RELIQUIAS_CALAMITOSAS, RELIQUIA_COROA_POR_SALA, RELIQUIA_BRASA_EXPLOSAO } from "./artefacts.js";
 import { listaConsumiveis, listaArmas, listaArmaduras, listaAcessorios, abrirBau, bauDoAndar, listaBaus, atendeRequisito, textoRequisito, PENALIDADE_REQUISITO, type IWeapons, type IArmadura, type IAcessorio, type IConsumivel, type EquipmentPassive, type ScalingGrade } from "./artefacts.js";
 import { sortearTresHabilidades, calcBonusAtributo, categoriaDaHabilidade, custoVidaDe, escalaMagiaPorNivel, EcoPrimordial, RenascerDasCinzas,
+  ContragolpePerfeito, EcoInfinito, SangueFrio, DESPERTAS, podeDespertar, aplicarDesperta,
    type Habilidade, type Raridade, type CategoriaHabilidade } from "./actions.js";
 import { getClassesDisponiveis, getClassesBloqueadas, aplicarClasse, listaClasses, type IClasse } from "./classes.js";
-import { lerSave, salvarSave, atualizarAndarMax, adicionarGold, gastarGold, adicionarArmaExtra, adicionarConsumivelExtra, removerConsumivelExtra, desbloquearFlag, adicionarDrop, lerDrops, salvarLoadout, lerLoadout, removerItemExtra, consumirDrops, adicionarArmaduraExtra, adicionarAcessorioExtra, temFlag, registrarChegadaAndar, registrarExpedicaoConcluida, registrarMonstroVisto, registrarItemVisto, lerRefinos, definirRefino, lerSkillsFavoritas, alternarSkillFavorita, registrarFimDeRun, lerAlvoDeCaca, definirAlvoDeCaca, alternarAlvoDeCaca, registrarExpedicaoVisitada, lerExpedicoesVisitadas, registrarChefeFinalDerrotado, dificuldadeMaxLiberada, maiorDificuldadeConcluida, lerDificuldadeEscolhida, salvarDificuldadeEscolhida, type SaveData } from "./saveData.js";
+import { lerSave, salvarSave, atualizarAndarMax, adicionarGold, gastarGold, adicionarArmaExtra, adicionarConsumivelExtra, removerConsumivelExtra, desbloquearFlag, adicionarDrop, lerDrops, salvarLoadout, lerLoadout, removerItemExtra, consumirDrops, adicionarArmaduraExtra, adicionarAcessorioExtra, temFlag, registrarChegadaAndar, andaresViagemRapida, registrarExpedicaoConcluida, registrarMonstroVisto, registrarItemVisto, lerRefinos, definirRefino, lerGraus, definirGrau, registrarGrauItem, lerSkillsFavoritas, alternarSkillFavorita, registrarFimDeRun, lerAlvoDeCaca, definirAlvoDeCaca, alternarAlvoDeCaca, registrarExpedicaoVisitada, lerExpedicoesVisitadas, registrarChefeFinalDerrotado, lerEcos, adicionarEcos, lerJuramentos, comprarJuramento, lerEncaixes, encaixarRuna, refinoAltoLiberado, dificuldadeMaxLiberada, maiorDificuldadeConcluida, lerDificuldadeEscolhida, salvarDificuldadeEscolhida, type SaveData } from "./saveData.js";
+import { temPesadeloVencido, temCalamidadeVencida, TITULO_CALAMIDADE, COR_TITULO_CALAMIDADE, ANDARES_DESPERTAR } from "./milestones.js";
 import { temDesbravador, temCacadorDeChefes, temIntocavel, temMestreFerreiro, temEnciclopediaViva, TOTAL_EXPEDICOES, META_CHEFES_FINAIS, META_MONSTROS_DIARIO, BONUS_DANO_CHEFES, MULT_JANELA_INTOCAVEL, DESCONTO_REFINO, NIVEL_MAX_DESCONTO_REFINO, NIVEL_MESTRE_FERREIRO, FLAG_INTOCAVEL, FLAG_MESTRE_FERREIRO } from "./milestones.js";
 import { rolarDrops, tabelaDrops, ehEssenciaDeChefe, getDropsDaCriatura, getInfoMaterial } from "./drops.js";
 import { fatorPrecoAndar, RELIQUIAS_RUN, TEXTOS_PORTA_MERCADOR, TEXTOS_PORTA_MISTERIO, TIPOS_MISTERIO, sortear, type TipoMisterio } from "./dungeonEvents.js";
-import { MAX_REFINO, BONUS_POR_REFINO, custoRefino, selecionarMateriaisRefino, multiplicadorRefino, nomeComRefino } from "./smithing.js";
-import { initMusic, playMusic, playSfx, updateHeartbeat, setMusicVolume, setSfxVolume, musicVolume, sfxVolume } from "./music.js";
-import { showParryBar, setParryWindowBonus, setMultJanelaDourada, parryStreak, FRACAO_DANO_PARCIAL, fecharOverlayDefesa, type ResultadoParry, type ModoParry } from "./parry.js";
+import { MAX_REFINO, MAX_REFINO_ALTO, BONUS_POR_REFINO, BONUS_POR_REFINO_ALTO, custoRefino, selecionarMateriaisRefino, multiplicadorRefino, nomeComRefino, MAX_GRAU, MULT_GRAU_ARMA, MULT_GRAU_ARMADURA, BONUS_GRAU_ACESSORIO, multiplicadorGrauArma, comGrauArmadura, comGrauAcessorio, custoGrau, marcaGrau, romanoGrau, nomeFragmentoGrau } from "./smithing.js";
+import { initMusic, playMusic, playSfx, sfxFiles, updateHeartbeat, setMusicVolume, setSfxVolume, musicVolume, sfxVolume } from "./music.js";
+import { rupturaAtual, tremerDanoRecebido } from "./parry.js";
+import { showParryBar, setParryWindowBonus, setMultJanelaDourada, setRupturaAtual, setMultVelocidadeDefesa, parryStreak, FRACAO_DANO_PARCIAL, fecharOverlayDefesa, type ResultadoParry, type ModoParry } from "./parry.js";
 import { iniciarMinigameDefesa } from "./defenseMinigames.js";
 import { rolarIntencao, escolherAlvoCura, calcularDanoContraJogador, formatarTagIntencao, batidasDoGolpe, listarAmeacasDaCriatura, MULT_INTENCAO, MINIGAME_DA_INTENCAO, FRACAO_CURA, type TipoIntencao, type MinigameIntencao } from "./enemyIntents.js";
 import type { Condicao } from "./conditions.js";
 import { type Expedition, type RoomDescription, expeditions, getExpedicoesDesbloqueadas, getExpedicoesBloqueadas, sortearDescricaoSala, chaveGrupoMonstros } from "./expeditions.js";
 import { pushCombatLog, clearCombatLog, getCombatLogEntries } from "./combatLog.js";
-import { fatorVidaAndar, fatorAtaqueAndar, recompensaInimigo, andarEfetivoLoot, DIFICULDADES, DIFICULDADE_MAX, infoDificuldade, formatarMult, bauDaElite, bauDaSalaTesouro, raridadeArmaSolta, tetoLootExpedicao, bloqueioLoja, OURO_SEM_EVOLUCAO_POR_ANDAR } from "./balance.js";
+import {
+  ecosDoAndar, RAMOS_JURAMENTO, JURAMENTOS, custoJuramento, bonusJuramentos, RUNAS, IDS_RUNA, RUNA_FURIA, RUNA_EGIDE, RUNA_ECO, RUNA_BASTIAO,
+  encaixesDoGrau, somarRunas, sortearRuna, qtdRunasDoInimigo, chanceRunaNoBau, NOME_PO_ESTELAR, qtdPoEstelar, idRunaPorNome,
+  type IdJuramento, type IdRuna,
+} from "./meta.js";
+import {
+  sortearAgouros, renderTagsAgourosHTML, definirAgourosDoAndar, definirMultMarca, temAgouro, custoComNevoa, estadoAndar,
+  AGOUROS, CURA_LUA_DE_SANGUE, MULT_JANELA_ECLIPSE, CICLO_MARE_CAOTICA, MULT_OURO_GANANCIA, MULT_PRECO_GANANCIA,
+} from "./agouros.js";
+import { sortearAfixos, renderTagsAfixosHTML, AFIXOS, ROUBO_VAMPIRICO, CICLO_VELOZ_INVOCADOR, MULT_EXPLOSAO, REFLEXO_ESPINHOSO, GOLPES_BLINDAGEM, REDUCAO_BLINDADO } from "./affixes.js";
+import { fatorVidaAndar, fatorAtaqueAndar, recompensaInimigo, andarEfetivoLoot, DIFICULDADES, DIFICULDADE_MAX, infoDificuldade, formatarMult, regrasDificuldade, bauDaElite, bauDaSalaTesouro, raridadeArmaSolta, tetoLootExpedicao, bloqueioLoja, OURO_SEM_EVOLUCAO_POR_ANDAR } from "./balance.js";
 import {
   inicializarBossNoCombate,
   renderTagMecanicaBossHTML,
   obterCenaEntradaBoss,
   verificarContatoCouracaMagma,
   verificarTransicaoFase2Soberano,
+  setFaseTresSoberanos,
   tentarRenascerSubBoss,
   type PadraoArenaEsquiva,
 } from "./bossMechanics.js";
@@ -159,7 +174,7 @@ function getBossesPorAndar(): { [key: number]: string[] } {
 }
 
 // Estado da Aplicação
-type GameState = "LOBBY" | "LOJA" | "FERREIRO" | "CLASSES" | "SELECAO_CLASSE" | "SELECAO_LOADOUT" | "EXPLORACAO" | "BATALHA" | "LEVEL_UP_SKILL" | "ALOCAR_ATRIBUTO" | "GAME_OVER" | "SOBRE" | "MOCHILA" | "MARCOS" | "FAST_TRAVEL" | "ESTATISTICAS_RUN" | "CONFIRMAR_VENDA" | "EVENTO_BOSS" | "EVENTO_RECOMPENSA" | "ESCOLHA_SALA" | "EVENTO_FOGUEIRA" | "EVENTO_ALTAR" | "EVENTO_PORTAL" | "EVENTO_MERCADOR" | "EVENTO_MISTERIO" | "EXPEDICOES" | "RESUMO_BATALHA" | "LEVEL_UP_SCREEN" | "DIARIO" | "UPGRADE_SKILLS";
+type GameState = "LOBBY" | "LOJA" | "FERREIRO" | "CLASSES" | "SELECAO_CLASSE" | "SELECAO_LOADOUT" | "EXPLORACAO" | "BATALHA" | "LEVEL_UP_SKILL" | "ALOCAR_ATRIBUTO" | "GAME_OVER" | "SOBRE" | "MOCHILA" | "MARCOS" | "FAST_TRAVEL" | "ESTATISTICAS_RUN" | "CONFIRMAR_VENDA" | "EVENTO_BOSS" | "EVENTO_RECOMPENSA" | "ESCOLHA_SALA" | "EVENTO_FOGUEIRA" | "EVENTO_ALTAR" | "EVENTO_PORTAL" | "EVENTO_MERCADOR" | "EVENTO_MISTERIO" | "EXPEDICOES" | "RESUMO_BATALHA" | "LEVEL_UP_SCREEN" | "DIARIO" | "UPGRADE_SKILLS" | "ALTAR";
 
 let estadoAtual: GameState = "LOBBY";
 let jogador: mainCharacter;
@@ -186,7 +201,14 @@ let salaAtual: number = 0;
 let logMensagem: string = "Bem-vindo ao RogueText!";
 let opcoesAcao: { texto: string, acao: () => void, descricao?: string }[] = [];
 let lojaAba: "comprar" | "vender" = "comprar";
-let ferreiroAba: "forjar" | "refinar" = "forjar";
+let ferreiroAba: "forjar" | "refinar" | "grau" | "runas" = "forjar";
+let ferreiroRunaItemIdx = 0;
+let ferreiroRunaSlot = 0;
+/** Runa escolhida para um encaixe ocupado: o segundo clique confirma (a antiga é destruída). */
+let ferreiroRunaPendente: string | null = null;
+/** Teclas das runas na aba Runas (os números trocam de aba no Ferreiro). */
+const TECLAS_RUNA = ["Q", "W", "E", "R", "T", "Y"];
+let ferreiroGrauIdx = -1;
 // Seleção atual nas telas do lobby (navegação por teclado/mouse)
 let expedicaoSelIdx = -1;
 let classeSelIdx = 0;
@@ -230,8 +252,8 @@ interface LinhaLoja {
   bloqueio?: string;
 }
 const NOME_CATEGORIA_LOJA: Record<CategoriaLoja, string> = { ARMAS: "ARMAS", ARMADURAS: "ARMADURAS", ACESSORIOS: "ACESSÓRIOS", CONSUMIVEIS: "CONSUMÍVEIS" };
-const COR_RARIDADE: Record<string, string> = { COMUM: "#adb5bd", RARA: "#4dabf7", EPICA: "#cc5de8", LENDARIA: "#fcc419", UNICA: "#f06595" };
-const ROTULO_RARIDADE: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única" };
+const COR_RARIDADE: Record<string, string> = { COMUM: "#adb5bd", RARA: "#4dabf7", EPICA: "#cc5de8", LENDARIA: "#fcc419", UNICA: "#f06595", MITICA: "#ff4d4d" };
+const ROTULO_RARIDADE: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única", MITICA: "Mítica" };
 let lojaCategoria: CategoriaLoja = "ARMAS";
 let lojaRaridade: Raridade | "TODAS" = "TODAS";
 let lojaSelIdx = 0;
@@ -264,6 +286,17 @@ let rerrolagensCartasRestantes = 0;
 let cartaInicialDesbravador = false;
 let danoNoChefeFinal = false;
 const marcosRecemAlcancados: string[] = [];
+// Fase 6: cartas de Despertar pendentes, Runa garantida (marco Pesadelo Vencido), título e Brasa Primordial
+let despertarPendente = 0;
+let modoDespertar = false;
+let runaGarantidaPendente = false;
+let tituloCalamidadeRun = false;
+const explodidosBrasa = new WeakSet<enemy>();
+
+/** Fase 6: chance (%) de carta Mítica no sorteio: só no Arcano (2%) e na Calamidade (3%). */
+function chanceMiticaAtual(): number {
+  return dificuldadeAtiva >= 4 ? 3 : dificuldadeAtiva >= 3 ? 2 : 0;
+}
 
 function anunciarMarco(nome: string, recompensa: string): void {
   pushCombatLog(`* 🏅 MARCO ALCANÇADO: ${nome}! ${recompensa}`);
@@ -284,7 +317,7 @@ function registrarMonstroNoDiario(nome: string): void {
 let ultimoEventoSala: string = "";
 
 function iniciarExploracaoBase() {
-  registrarChegadaAndar(1);
+  registrarChegadaAndar(1, expedicaoAtiva.id, dificuldadeAtiva);
   estadoAtual = "EXPLORACAO";
   opcoesAcao = [{ texto: "Iniciar Jornada", acao: () => avancarSala() }];
   atualizarLog(expedicaoAtiva.introducao);
@@ -471,6 +504,8 @@ function getConditionBarColor(condicoes: { nome: string }[], defaultColor: strin
   return defaultColor;
 }
 
+const maiorDifVencida = (save: SaveData) => Math.max(0, ...Object.values(save.dificuldadeConcluida ?? {}));
+
 interface MarcoInfo { nome: string; cond: string; rec: string; pct: number; prog: string; ok: boolean; dica: string }
 
 /** Lista de marcos com progresso (tela de Marcos e resumo do lobby). */
@@ -503,6 +538,10 @@ function marcosDoJogo(save: SaveData): MarcoInfo[] {
       ok: temMestreFerreiro(save), dica: "O marco fica mesmo se a arma for perdida depois." },
     porContagem("Enciclopédia Viva", `Registre ${META_MONSTROS_DIARIO} monstros no Diário.`, "1 rerrolagem das cartas de habilidade por run (no level up).",
       (save.monstrosVistos ?? []).length, META_MONSTROS_DIARIO, "Monstros no Diário", temEnciclopediaViva(save), "Expedições diferentes têm monstros diferentes."),
+    porContagem("Pesadelo Vencido", "Conclua qualquer expedição no Pesadelo.", "+1 Runa garantida por run (no 1º chefe de andar) e libera as Habilidades Despertas.",
+      maiorDifVencida(save), 2, "Maior dificuldade vencida", temPesadeloVencido(save), "A carta de Despertar aparece ao chegar nos andares 4, 7 e 10."),
+    porContagem("Calamidade Vencida", "Conclua qualquer expedição na Calamidade.", `Título "${TITULO_CALAMIDADE}" e nome dourado na ficha.`,
+      maiorDifVencida(save), 4, "Maior dificuldade vencida", temCalamidadeVencida(save), "O chefe final da Calamidade pode deixar a Relíquia da expedição."),
   ];
 }
 
@@ -596,7 +635,7 @@ function render() {
     const livres = new Set(getExpedicoesDesbloqueadas(concluidas).map(e => e.id));
     const todas = Object.values(expeditions);
     const ROMANOS = ["I", "II", "III", "IV", "V", "VI"];
-    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única" };
+    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única", MITICA: "Mítica" };
     // Seleção padrão: a primeira liberada e ainda não concluída
     if (expedicaoSelIdx < 0 || expedicaoSelIdx >= todas.length || !livres.has(todas[expedicaoSelIdx]!.id)) {
       const alvo = todas.findIndex(e => livres.has(e.id) && !concluidas.includes(e.id));
@@ -630,6 +669,7 @@ function render() {
                 </div>
                 <div class="exc-dif-pips">${pips}</div>
                 <span class="exc-dif-info">${difSel > 0 ? `Inimigos: vida ${formatarMult(dif.vida)} · ataque ${formatarMult(dif.ataque)}` : dif.frase}</span>
+                ${difSel > 0 ? `<ul class="exc-dif-regras">${regrasDificuldade(dif).map(r => `<li>${r}</li>`).join("")}</ul>` : ""}
                 ${proxBloq ? `<span class="exc-dif-req">🔒 Conclua no ${dif.nome} para liberar ${proxBloq.nome}</span>` : ""}
               </div>`;
       const req = exp.condicaoDesbloqueio ? expeditions[exp.condicaoDesbloqueio as keyof typeof expeditions] : undefined;
@@ -939,7 +979,9 @@ function render() {
           const qtdSac = contagemSacola[nome] ?? 0;
           desc = infoMat?.descricao || "Material obtido de criaturas das expedições para forja e refino.";
           utilidade = infoMat
-            ? `Material de Forja · Tier ${infoMat.tier}${infoMat.essencia ? " · ★ Essência de Soberano" : ""}`
+            ? infoMat.fragmentoGrau ? `◆ Fragmento de Grau · usado em Elevar Grau no Ferreiro`
+            : infoMat.runa ? `Runa · encaixe em itens de Grau II/IV (Ferreiro, aba Runas)`
+            : infoMat.poEstelar ? `✦ Pó Estelar · paga o Refino +6 a +10 no Ferreiro` : `Material de Forja · Tier ${infoMat.tier}${infoMat.essencia ? " · ★ Essência de Soberano" : ""}`
             : "Material de Forja e Refino no Ferreiro.";
           stats = `Em estoque no Baú: ${qtdBau}${qtdSac > 0 ? ` | Na Sacola da Run: +${qtdSac}` : ""}`;
         }
@@ -1582,6 +1624,18 @@ function render() {
           <li><strong>Penalidade de Morte:</strong> Se cair em combate, você perde os equipamentos e poções que <strong>trouxe no Loadout</strong> (exceto itens básicos e o item do Espaço Seguro até o Andar 6), perde 100% das armas/poções achadas na run, e resgata apenas <strong>50% do Ouro e 50% dos Materiais</strong> coletados. Tudo que você deixou guardado na Mochila do Lobby permanece 100% seguro!</li>
           <li><strong>Diário do Explorador:</strong> Consulte criaturas, drops e pistas para deduzir o que aguarda atrás de cada descrição de sala.</li>
         </ul>
+
+        <h3 style="color: var(--accent-color); margin-top: 20px;">Créditos de Áudio</h3>
+        <ul class="creditos-lista">
+          <li><strong>Música:</strong> 8-Bit Fantasy and Adventure Music Pack, por xDeviruchi</li>
+          <li><strong>Efeitos sonoros:</strong>
+            <ul>
+              <li><a href="https://heltonyan.itch.io/pixelcombat" target="_blank" rel="noopener noreferrer">Helton Yan's Pixel Combat</a></li>
+              <li><a href="https://tommusic.itch.io/free-fantasy-200-sfx-pack" target="_blank" rel="noopener noreferrer">Free Fantasy 200 SFX Pack</a></li>
+              <li><a href="https://ci.itch.io/400-sounds-pack" target="_blank" rel="noopener noreferrer">400+ Sounds Pack</a></li>
+            </ul>
+          </li>
+        </ul>
         
         <div style="text-align: center; margin-top: 30px;">
           <button class="btn-lobby" id="btn-voltar-lobby">Voltar ao Lobby</button>
@@ -1597,7 +1651,7 @@ function render() {
     const drops = lerDrops();
     const loadout = lerLoadout();
     const SIGLA: Record<string, string> = { strength: "FOR", dexterity: "DES", intelligence: "INT", luck: "SOR", defense: "DEF" };
-    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única" };
+    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única", MITICA: "Mítica" };
     const ALTAS = ["EPICA", "LENDARIA", "UNICA"];
 
     interface ItemMochila {
@@ -1613,19 +1667,21 @@ function render() {
       return partes.join(" · ") || undefined;
     };
 
+    const grausMoc = save.graus ?? {};
     const armas: ItemMochila[] = [...new Set(["Espada Quebrada", ...save.armasExtras])].map(n => listaArmas[n]).filter((a): a is IWeapons => !!a).map(a => {
       const ref = save.refinos?.[a.name] ?? 0;
-      const dano = Math.round(a.damage * multiplicadorRefino(ref));
+      const grau = grausMoc[a.name] ?? 0;
+      const dano = Math.round(a.damage * multiplicadorRefino(ref) * multiplicadorGrauArma(grau));
       const esc = (["strength", "dexterity", "intelligence", "luck"] as const).filter(k => a.scaling[k]).map(k => `<span class="moc-esc"><b>${a.scaling[k]}</b> ${SIGLA[k]}</span>`).join("");
       const extra = save.armasExtras.includes(a.name);
       return {
-        nome: nomeComRefino(a.name, ref), rar: a.raridade, sub: `${dano} dano`,
+        nome: nomeComRefino(a.name, ref, grau), rar: a.raridade, sub: `${dano} dano`,
         local: localDe(a.name, loadout.arma === a.name),
         venda: extra ? { tipo: "arma" as const, preco: PRECO_REVENDA[a.raridade] ?? 50 } : undefined,
         equipar: loadout.arma === a.name ? undefined : () => salvarLoadout({ ...loadout, arma: a.name }),
         corpo: `
           <div class="moc-stats">
-            <div><span class="tl-rotulo">Dano</span><b>${dano}</b>${ref ? `<small>base ${a.damage} · refino +${ref}</small>` : ""}</div>
+            <div><span class="tl-rotulo">Dano</span><b>${dano}</b>${ref || grau ? `<small>base ${a.damage}${ref ? ` · refino +${ref}` : ""}${grau ? ` · Grau ${romanoGrau(grau)}` : ""}</small>` : ""}</div>
             <div><span class="tl-rotulo">Nível</span><b>${a.levelRequired}</b></div>
             <div><span class="tl-rotulo">Requisito</span><b style="font-size:1rem;">${textoRequisito(a).replace("Requer ", "") || "—"}</b></div>
           </div>
@@ -1634,17 +1690,17 @@ function render() {
           ${a.exclusivaDe ? `<span style="font-size:0.8rem;color:#ffd43b;">Exclusiva de expedição</span>` : ""}`,
       };
     });
-    const armaduras: ItemMochila[] = [...new Set(["Robes Rasgados", "Vestes de Couro", ...save.armadurasExtras])].map(n => listaArmaduras[n]).filter((a): a is IArmadura => !!a).map(a => ({
-      nome: a.name, rar: a.raridade, sub: `+${a.bonusVida} HP · +${a.bonusDefesa} DEF`,
+    const armaduras: ItemMochila[] = [...new Set(["Robes Rasgados", "Vestes de Couro", ...save.armadurasExtras])].map(n => listaArmaduras[n]).filter((a): a is IArmadura => !!a).map(a => comGrauArmadura(a, grausMoc[a.name] ?? 0)).map(a => ({
+      nome: `${a.name}${marcaGrau(grausMoc[a.name] ?? 0)}`, rar: a.raridade, sub: `+${a.bonusVida} HP · +${a.bonusDefesa} DEF`,
       local: localDe(a.name, loadout.armadura === a.name),
       venda: save.armadurasExtras.includes(a.name) ? { tipo: "armadura" as const, preco: PRECO_REVENDA[a.raridade] ?? 100 } : undefined,
       equipar: loadout.armadura === a.name ? undefined : () => salvarLoadout({ ...loadout, armadura: a.name }),
       corpo: `<div class="moc-stats"><div><span class="tl-rotulo">Vida</span><b>+${a.bonusVida}</b></div><div><span class="tl-rotulo">Defesa</span><b>+${a.bonusDefesa}</b></div></div>${passivaHtml(a.passiva)}`,
     }));
-    const acessorios: ItemMochila[] = [...new Set(["Amuleto da Vitalidade", "Anel da Força", "Anel da Sorte", ...save.acessoriosExtras])].map(n => listaAcessorios[n]).filter((a): a is IAcessorio => !!a).map(a => {
+    const acessorios: ItemMochila[] = [...new Set(["Amuleto da Vitalidade", "Anel da Força", "Anel da Sorte", ...save.acessoriosExtras])].map(n => listaAcessorios[n]).filter((a): a is IAcessorio => !!a).map(a => comGrauAcessorio(a, grausMoc[a.name] ?? 0)).map(a => {
       const bonus = a.bonusStats ? Object.entries(a.bonusStats).map(([k, v]) => `+${v} ${SIGLA[k] ?? k}`).join(" · ") : "";
       return {
-        nome: a.name, rar: a.raridade, sub: bonus || (a.passiva?.nome ?? "—"),
+        nome: `${a.name}${marcaGrau(grausMoc[a.name] ?? 0)}`, rar: a.raridade, sub: bonus || (a.passiva?.nome ?? "—"),
         local: localDe(a.name, loadout.acessorios.includes(a.name)),
         venda: save.acessoriosExtras.includes(a.name) ? { tipo: "acessorio" as const, preco: PRECO_REVENDA[a.raridade] ?? 100 } : undefined,
         corpo: `${bonus ? `<div class="moc-bloco"><span class="tl-rotulo">Bônus</span><span style="color:#a9e34b;">${bonus}</span></div>` : ""}${passivaHtml(a.passiva)}<span style="font-size:0.8rem;color:#888;">Acessórios são equipados na tela de Loadout, antes da expedição.</span>`,
@@ -1731,7 +1787,7 @@ function render() {
 
     const irAba = (id: AbaMochila) => { if (id !== mochilaAba) { mochilaAba = id; mochilaSelIdx = 0; render(); } };
     const selecionar = (i: number) => { if (i >= 0 && i < aba.itens.length && i !== mochilaSelIdx) { mochilaSelIdx = i; playSfx("hover"); render(); } };
-    const equipar = () => { if (sel?.equipar) { sel.equipar(); playSfx("hit"); render(); } };
+    const equipar = () => { if (sel?.equipar) { sel.equipar(); playSfx("equipar"); render(); } };
     const vender = () => {
       if (!sel?.venda) return;
       const nomeBase = aba.id === "armas" ? sel.nome.replace(/ \+\d+$/, "") : sel.nome;
@@ -1777,7 +1833,7 @@ function render() {
     const monstrosVistos = save.monstrosVistos || [];
     const alvoAtualFerreiro = lerAlvoDeCaca();
     const SIGLA: Record<string, string> = { strength: "FOR", dexterity: "DES", intelligence: "INT", luck: "SOR", defense: "DEF" };
-    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única" };
+    const NOME_RAR: Record<string, string> = { COMUM: "Comum", RARA: "Rara", EPICA: "Épica", LENDARIA: "Lendária", UNICA: "Única", MITICA: "Mítica" };
     const TIPO_NOME = { arma: "Arma", armadura: "Armadura", acessorio: "Acessório" } as const;
 
     function tagExclusiva(exclusivaDe?: string): string {
@@ -1832,13 +1888,42 @@ function render() {
     const armasPossuidas = [...new Set(["Espada Quebrada", ...save.armasExtras])]
       .map(n => listaArmas[n])
       .filter((a): a is IWeapons => a !== undefined);
+    // Fase 5: Refino +6 a +10 (Pó Estelar) depois de concluir qualquer expedição no Arcano
+    const tetoRefino = refinoAltoLiberado(save) ? MAX_REFINO_ALTO : MAX_REFINO;
+    const poEstelarTem = drops[NOME_PO_ESTELAR] ?? 0;
     const planosRefino = armasPossuidas.map(arma => {
       const nivel = refinos[arma.name] ?? 0;
-      const custo = custoRefino(arma.raridade, nivel, mestreFerreiro ? DESCONTO_REFINO : 0, NIVEL_MAX_DESCONTO_REFINO);
+      const custo = custoRefino(arma.raridade, nivel, mestreFerreiro ? DESCONTO_REFINO : 0, NIVEL_MAX_DESCONTO_REFINO, tetoRefino);
       const materiais = custo ? selecionarMateriaisRefino(drops, custo, materiaisDeReceita) : null;
-      const pode = !!custo && !!materiais && save.gold >= custo.ouro;
+      const pode = !!custo && !!materiais && save.gold >= custo.ouro && poEstelarTem >= custo.poEstelar;
       return { arma, nivel, custo, materiais, pode };
     });
+
+    // Itens que podem subir de Grau: armas, armaduras e acessórios possuídos
+    const grausSalvos = save.graus ?? {};
+    interface PlanoGrau {
+      tipo: "arma" | "armadura" | "acessorio"; nome: string; rar: Raridade; descricao: string;
+      noLoadout: boolean; grau: number; custo: ReturnType<typeof custoGrau>; temFrag: number; pode: boolean;
+      statsEm: (g: number) => string;
+    }
+    const planoGrau = (tipo: PlanoGrau["tipo"], nome: string, rar: Raridade, descricao: string, noLoadout: boolean, statsEm: (g: number) => string): PlanoGrau => {
+      const grau = grausSalvos[nome] ?? 0;
+      const custo = custoGrau(rar, grau);
+      const temFrag = custo ? (drops[custo.nomeFragmento] ?? 0) : 0;
+      const pode = !!custo && temFrag >= custo.fragmentos && save.gold >= custo.ouro;
+      return { tipo, nome, rar, descricao, noLoadout, grau, custo, temFrag, pode, statsEm };
+    };
+    const planosGrau: PlanoGrau[] = [
+      ...armasPossuidas.map(a => planoGrau("arma", a.name, a.raridade, a.description, a.name === loadout.arma,
+        g => `Dano base ${Math.floor(a.damage * Math.pow(MULT_GRAU_ARMA, g))}`)),
+      ...[...new Set(["Robes Rasgados", "Vestes de Couro", ...save.armadurasExtras])].map(n => listaArmaduras[n]).filter((a): a is IArmadura => !!a)
+        .map(a => planoGrau("armadura", a.name, a.raridade, a.description, a.name === loadout.armadura,
+          g => { const x = comGrauArmadura(a, g); return `+${x.bonusVida} HP · +${x.bonusDefesa} DEF`; })),
+      ...[...new Set(["Amuleto da Vitalidade", "Anel da Força", "Anel da Sorte", ...save.acessoriosExtras])].map(n => listaAcessorios[n]).filter((a): a is IAcessorio => !!a)
+        .filter(a => a.bonusStats && Object.values(a.bonusStats).some(v => (v ?? 0) > 0))
+        .map(a => planoGrau("acessorio", a.name, a.raridade, a.description, loadout.acessorios.includes(a.name),
+          g => { const x = comGrauAcessorio(a, g); return Object.entries(x.bonusStats ?? {}).map(([k, v]) => `+${v} ${SIGLA[k] ?? k}`).join(" · "); })),
+    ];
 
     let html = `
       <div class="tl-tela">
@@ -1849,6 +1934,8 @@ function render() {
         <div class="tl-abas">
           <button class="tl-btn${ferreiroAba === "forjar" ? " ativo" : ""}" id="btn-aba-forjar">[1] Forjar</button>
           <button class="tl-btn${ferreiroAba === "refinar" ? " ativo" : ""}" id="btn-aba-refinar">[2] Refinar armas</button>
+          <button class="tl-btn${ferreiroAba === "grau" ? " ativo" : ""}" id="btn-aba-grau">[3] Elevar Grau</button>
+          <button class="tl-btn${ferreiroAba === "runas" ? " ativo" : ""}" id="btn-aba-runas">[4] Runas</button>
           <button class="tl-btn" id="btn-ferreiro-diario" style="margin-left:auto;">[D] Diário de Caça</button>
         </div>
     `;
@@ -1915,7 +2002,7 @@ function render() {
           <span class="tl-rotulo">Receitas · [←→] trocar · ★ = essência de chefe final</span>
           <div class="fer-carrossel" id="fer-carrossel">${carrossel}</div>
         </div>`;
-    } else {
+    } else if (ferreiroAba === "refinar") {
       if (ferreiroRefinoIdx < 0 || ferreiroRefinoIdx >= planosRefino.length) {
         ferreiroRefinoIdx = Math.max(0, planosRefino.findIndex(p => p.arma.name === loadout.arma));
       }
@@ -1926,11 +2013,11 @@ function render() {
         const danoNv = (n: number) => Math.floor(arma.damage * multiplicadorRefino(n));
         const multTxt = (n: number) => `×${multiplicadorRefino(n).toFixed(2).replace(".", ",")}`;
         const desconto = mestreFerreiro ? DESCONTO_REFINO : 0;
-        const degraus = Array.from({ length: MAX_REFINO }, (_, k) => MAX_REFINO - k).map(n => {
+        const degraus = Array.from({ length: tetoRefino }, (_, k) => tetoRefino - k).map(n => {
           const feito = n <= nivel;
           const prox = n === nivel + 1;
-          const c = custoRefino(arma.raridade, n - 1, desconto, NIVEL_MAX_DESCONTO_REFINO);
-          const custoTxt = feito ? "Feito" : c ? `${c.ouro}G · ${c.qtdMateriais}× tier ${c.tierMinimo}+` : "";
+          const c = custoRefino(arma.raridade, n - 1, desconto, NIVEL_MAX_DESCONTO_REFINO, tetoRefino);
+          const custoTxt = feito ? "Feito" : c ? `${c.ouro}G · ${c.qtdMateriais}× tier ${c.tierMinimo}+${c.poEstelar ? ` · ${c.poEstelar}× Pó Estelar` : ""}` : "";
           const tag = prox ? `<span style="color:#69db7c;">PRÓXIMO</span>` : !feito && c?.comDesconto ? `<span style="color:#ffd43b;">−${Math.round(DESCONTO_REFINO * 100)}%</span>` : "";
           return `
             <div class="ref-degrau${feito ? " feito" : ""}${prox ? " prox" : ""}">
@@ -1942,8 +2029,9 @@ function render() {
 
         let centro: string;
         if (!custo) {
-          centro = `<span class="fer-nome" style="color:#ffd43b;">+${MAX_REFINO}</span>
-            <span style="font-size:0.9rem;color:#ffd43b;">Refino máximo · dano ${danoNv(nivel)}</span>`;
+          centro = `<span class="fer-nome" style="color:#ffd43b;">+${nivel}</span>
+            <span style="font-size:0.9rem;color:#ffd43b;">Refino máximo · dano ${danoNv(nivel)}</span>
+            ${tetoRefino < MAX_REFINO_ALTO ? `<span style="font-size:0.8rem;color:#888;">Conclua uma expedição no Arcano para liberar o +6 a +${MAX_REFINO_ALTO}.</span>` : ""}`;
         } else {
           const temOuro = save.gold >= custo.ouro;
           const semDesconto = custo.comDesconto ? custoRefino(arma.raridade, nivel)?.ouro : undefined;
@@ -1951,9 +2039,11 @@ function render() {
           const chipsMat = materiais
             ? Object.entries(materiais).map(([m, q]) => `<span class="ref-chip ok">${m} x${q}</span>`).join("")
             : `<span class="ref-chip falta">Faltam materiais: ${custo.qtdMateriais}× tier ${custo.tierMinimo}+</span>`;
+          const chipPo = custo.poEstelar > 0
+            ? `<span class="ref-chip ${poEstelarTem >= custo.poEstelar ? "ok" : "falta"}">✦ Pó Estelar ${poEstelarTem}/${custo.poEstelar}</span>` : "";
           centro = `<span class="fer-nome" style="color:#ffd43b;">+${nivel} → +${custo.nivelAlvo}</span>
             <span style="font-size:0.9rem;color:#69db7c;">Dano ${danoNv(nivel)} → ${danoNv(custo.nivelAlvo)} (+${danoNv(custo.nivelAlvo) - danoNv(nivel)})</span>
-            <div class="ref-chips">${chipOuro}${chipsMat}</div>
+            <div class="ref-chips">${chipOuro}${chipsMat}${chipPo}</div>
             <button class="tl-btn primario fer-forjar" id="btn-refinar" ${pode ? "" : "disabled"}>[F] Refinar +${custo.nivelAlvo}</button>`;
         }
         const traco = pode ? "#ffd43b" : "#555";
@@ -1961,8 +2051,8 @@ function render() {
         const carrossel = planosRefino.map((p, i) => {
           const c = COR_RARIDADE[p.arma.raridade] ?? "#aaa";
           const estado = !p.custo ? `<span style="color:#ffd43b;">Máximo</span>` : p.pode ? `<span style="color:#69db7c;">Pode refinar</span>`
-            : !p.materiais ? `<span style="color:#ff8787;">Faltam materiais</span>` : `<span style="color:#ff8787;">Falta Ouro</span>`;
-          const pips = Array.from({ length: MAX_REFINO }, (_, k) => `<span style="${k < p.nivel ? "background:#ffd43b;" : ""}"></span>`).join("");
+            : !p.materiais ? `<span style="color:#ff8787;">Faltam materiais</span>` : poEstelarTem < p.custo.poEstelar ? `<span style="color:#ff8787;">Falta Pó Estelar</span>` : `<span style="color:#ff8787;">Falta Ouro</span>`;
+          const pips = Array.from({ length: tetoRefino }, (_, k) => `<span style="${k < p.nivel ? `background:${k >= MAX_REFINO ? "#b197fc" : "#ffd43b"};` : ""}"></span>`).join("");
           return `
             <button class="fer-card${i === ferreiroRefinoIdx ? " sel" : ""}" data-refino-idx="${i}" style="${i === ferreiroRefinoIdx ? `border-color:${c};` : ""}">
               <span class="fer-card-faixa" style="background:${c};"></span>
@@ -1989,17 +2079,187 @@ function render() {
             </div>
             <div class="fer-resultado" style="border-color:${cor};">
               <span class="tl-rotulo" style="color:${cor};">Arma · ${(NOME_RAR[arma.raridade] ?? arma.raridade).toUpperCase()}${local}</span>
-              <span class="fer-nome" style="color:${cor};">${nomeComRefino(arma.name, nivel)}</span>
+              <span class="fer-nome" style="color:${cor};">${nomeComRefino(arma.name, nivel, grausSalvos[arma.name] ?? 0)}</span>
               ${arma.exclusivaDe ? `<div>${tagExclusiva(arma.exclusivaDe)}</div>` : ""}
               <p class="moc-desc">${arma.description}</p>
               <div class="fer-stats"><b>${arma.damage}</b> dano base · FOR ${arma.scaling.strength} / DES ${arma.scaling.dexterity} / INT ${arma.scaling.intelligence}${arma.scaling.luck ? ` / SOR ${arma.scaling.luck}` : ""}</div>
-              <span style="font-size:0.8rem;color:#aaa;border-top:1px dashed #333;padding-top:10px;line-height:1.5;">Cada refino dá +${Math.round(BONUS_POR_REFINO * 100)}% de dano. Usa primeiro materiais que não servem em receitas; essências de chefe nunca são gastas.${mestreFerreiro ? `<br><span style="color:#ffd43b;">Mestre Ferreiro: −${Math.round(DESCONTO_REFINO * 100)}% até +${NIVEL_MAX_DESCONTO_REFINO}.</span>` : ""}</span>
+              <span style="font-size:0.8rem;color:#aaa;border-top:1px dashed #333;padding-top:10px;line-height:1.5;">Cada refino dá +${Math.round(BONUS_POR_REFINO * 100)}% de dano${tetoRefino > MAX_REFINO ? ` (do +6 ao +${MAX_REFINO_ALTO}: +${Math.round(BONUS_POR_REFINO_ALTO * 100)}% e Pó Estelar)` : ""}. Usa primeiro materiais que não servem em receitas; essências de chefe nunca são gastas.${mestreFerreiro ? `<br><span style="color:#ffd43b;">Mestre Ferreiro: −${Math.round(DESCONTO_REFINO * 100)}% até +${NIVEL_MAX_DESCONTO_REFINO}.</span>` : ""}</span>
               <span style="font-size:0.8rem;color:#ff8787;margin-top:auto;">Se a arma for perdida na morte, o refino vai junto.</span>
             </div>
           </div>
           <div class="fer-carrossel-wrap">
             <span class="tl-rotulo">Suas armas · [←→] trocar</span>
             <div class="fer-carrossel" id="ref-carrossel">${carrossel}</div>
+          </div>`;
+      }
+    } else if (ferreiroAba === "grau") {
+      if (ferreiroGrauIdx < 0 || ferreiroGrauIdx >= planosGrau.length) {
+        ferreiroGrauIdx = Math.max(0, planosGrau.findIndex(p => p.tipo === "arma" && p.noLoadout));
+      }
+      const p = planosGrau[ferreiroGrauIdx];
+      if (p) {
+        const cor = COR_RARIDADE[p.rar] ?? "#aaa";
+        const degraus = Array.from({ length: MAX_GRAU }, (_, k) => MAX_GRAU - k).map(g => {
+          const feito = g <= p.grau;
+          const prox = g === p.grau + 1;
+          const c = custoGrau(p.rar, g - 1);
+          const custoTxt = feito ? "Feito" : c ? `${c.ouro}G · ${c.fragmentos}× ${c.nomeFragmento}` : "";
+          return `
+            <div class="ref-degrau${feito ? " feito" : ""}${prox ? " prox" : ""}">
+              <span class="ref-nivel">${romanoGrau(g)}</span>
+              <span class="ref-degrau-txt"><span>${p.statsEm(g)}</span><small>${custoTxt}</small></span>
+              <span class="ref-degrau-tag">${prox ? `<span style="color:#69db7c;">PRÓXIMO</span>` : ""}</span>
+            </div>`;
+        }).join("");
+
+        let centro: string;
+        if (!p.custo) {
+          centro = `<span class="fer-nome" style="color:#ffd43b;">Grau ${romanoGrau(MAX_GRAU)}</span>
+            <span style="font-size:0.9rem;color:#ffd43b;">Grau máximo · ${p.statsEm(p.grau)}</span>`;
+        } else {
+          const c = p.custo;
+          const chipOuro = `<span class="ref-chip ${save.gold >= c.ouro ? "ok" : "falta"}">${c.ouro}G</span>`;
+          const chipFrag = `<span class="ref-chip ${p.temFrag >= c.fragmentos ? "ok" : "falta"}">${c.nomeFragmento} ${p.temFrag}/${c.fragmentos}</span>`;
+          centro = `<span class="fer-nome" style="color:#ffd43b;">Grau ${romanoGrau(p.grau)} → ${romanoGrau(c.grauAlvo)}</span>
+            <span style="font-size:0.9rem;color:#69db7c;">${p.statsEm(p.grau)} → ${p.statsEm(c.grauAlvo)}</span>
+            <div class="ref-chips">${chipOuro}${chipFrag}</div>
+            <button class="tl-btn primario fer-forjar" id="btn-elevar-grau" ${p.pode ? "" : "disabled"}>[F] Elevar ao Grau ${romanoGrau(c.grauAlvo)}</button>`;
+        }
+        const traco = p.pode ? "#ffd43b" : "#555";
+        const carrossel = planosGrau.map((q, i) => {
+          const c = COR_RARIDADE[q.rar] ?? "#aaa";
+          const estado = !q.custo ? `<span style="color:#ffd43b;">Máximo</span>` : q.pode ? `<span style="color:#69db7c;">Pode elevar</span>`
+            : q.temFrag < q.custo.fragmentos ? `<span style="color:#ff8787;">Faltam fragmentos</span>` : `<span style="color:#ff8787;">Falta Ouro</span>`;
+          const pips = Array.from({ length: MAX_GRAU }, (_, k) => `<span style="${k < q.grau ? "background:#ffd43b;" : ""}"></span>`).join("");
+          return `
+            <button class="fer-card${i === ferreiroGrauIdx ? " sel" : ""}" data-grau-idx="${i}" style="${i === ferreiroGrauIdx ? `border-color:${c};` : ""}">
+              <span class="fer-card-faixa" style="background:${c};"></span>
+              <span class="fer-card-tipo">${TIPO_NOME[q.tipo]}${q.noLoadout ? " · no loadout" : ""}</span>
+              <span class="fer-card-nome" style="color:${c};">${q.nome}</span>
+              <span class="ref-pips">${pips}</span>
+              <span class="fer-card-estado">${estado}</span>
+            </button>`;
+        }).join("");
+        const regraTipo = p.tipo === "arma" ? `dano base ×${String(MULT_GRAU_ARMA).replace(".", ",")}`
+          : p.tipo === "armadura" ? `vida e DEF ×${String(MULT_GRAU_ARMADURA).replace(".", ",")}`
+          : `+${BONUS_GRAU_ACESSORIO} em cada atributo que ele dá`;
+
+        html += `
+          <div class="fer-bancada">
+            <div class="fer-mats">
+              <span class="tl-rotulo">Escada de Grau</span>
+              ${degraus}
+            </div>
+            <div class="fer-centro">
+              <svg class="fer-bigorna" width="220" height="130" viewBox="0 0 220 130" aria-hidden="true">
+                <path d="M18 22 H170 Q196 22 204 42 H150 V60 H128 L140 84 H164 V104 H56 V84 H80 L92 60 H62 V46 Q30 46 18 22 Z" fill="#111" stroke="${traco}" stroke-width="3" stroke-linejoin="round"></path>
+                <rect x="40" y="104" width="140" height="10" fill="#111" stroke="${traco}" stroke-width="3"></rect>
+                ${p.pode ? `<g fill="#ffd43b"><polygon points="110,0 116,6 110,12 104,6"></polygon></g>` : ""}
+              </svg>
+              ${centro}
+            </div>
+            <div class="fer-resultado" style="border-color:${cor};">
+              <span class="tl-rotulo" style="color:${cor};">${TIPO_NOME[p.tipo]} · ${(NOME_RAR[p.rar] ?? p.rar).toUpperCase()}${p.noLoadout ? " · NO LOADOUT" : ""}</span>
+              <span class="fer-nome" style="color:${cor};">${p.nome}${marcaGrau(p.grau)}</span>
+              <p class="moc-desc">${p.descricao}</p>
+              <div class="fer-stats">${p.statsEm(p.grau)}</div>
+              <span style="font-size:0.8rem;color:#aaa;border-top:1px dashed #333;padding-top:10px;line-height:1.5;">Cada Grau: ${regraTipo}. Fragmentos de Grau caem de chefes e elites: Desafiador dá o I, Pesadelo o II, Arcano o III e Calamidade o IV. Itens que caem numa dificuldade já vêm com o Grau dela.</span>
+              <span style="font-size:0.8rem;color:#ff8787;margin-top:auto;">Se o item for perdido na morte, o Grau vai junto.</span>
+            </div>
+          </div>
+          <div class="fer-carrossel-wrap">
+            <span class="tl-rotulo">Seus itens · [←→] trocar · ◆ = Grau</span>
+            <div class="fer-carrossel" id="grau-carrossel">${carrossel}</div>
+          </div>`;
+      }
+    }
+
+    // Fase 5: Runas e encaixes (itens de Grau II têm 1 encaixe; Grau IV, 2)
+    const encaixesSalvos = save.encaixes ?? {};
+    const planosRunas = planosGrau
+      .filter(p => encaixesDoGrau(p.grau) > 0)
+      .map(p => ({ ...p, slots: encaixesDoGrau(p.grau), runas: (encaixesSalvos[p.nome] ?? []).slice(0, encaixesDoGrau(p.grau)) }));
+    const runasEstoque = IDS_RUNA.map(id => ({ id, info: RUNAS[id], qtd: drops[RUNAS[id].nome] ?? 0 }));
+    if (ferreiroRunaItemIdx < 0 || ferreiroRunaItemIdx >= planosRunas.length) ferreiroRunaItemIdx = 0;
+    const itemRuna = planosRunas[ferreiroRunaItemIdx];
+    if (itemRuna && ferreiroRunaSlot >= itemRuna.slots) ferreiroRunaSlot = 0;
+
+    if (ferreiroAba === "runas") {
+      const totalLoadout = somarRunas([loadout.arma, loadout.armadura, ...loadout.acessorios], encaixesSalvos, grausSalvos);
+      const resumoLoadout = IDS_RUNA.filter(id => (totalLoadout[id] ?? 0) > 0)
+        .map(id => `<span style="color:${RUNAS[id].cor};">${RUNAS[id].simbolo} ${RUNAS[id].efeito}${(totalLoadout[id] ?? 0) > 1 ? ` ×${totalLoadout[id]}` : ""}</span>`).join("<br>");
+      const listaRunas = runasEstoque.map((r, i) => `
+        <button class="run-runa${r.qtd > 0 && itemRuna ? "" : " vazia"}${ferreiroRunaPendente === r.info.nome ? " pendente" : ""}" data-runa-nome="${r.info.nome}" ${r.qtd > 0 && itemRuna ? "" : "disabled"} style="--cor:${r.info.cor};">
+          <span class="key-hint">[${TECLAS_RUNA[i] ?? ""}]</span>
+          <span class="run-simbolo">${r.info.simbolo}</span>
+          <span class="run-txt"><span class="run-nome">${r.info.nome} <small style="color:#888;">x${r.qtd}</small></span><span class="run-efeito">${r.info.efeito}</span></span>
+        </button>`).join("");
+
+      if (!itemRuna) {
+        html += `
+          <div class="fer-bancada">
+            <div class="fer-mats"><span class="tl-rotulo">Suas runas</span>${listaRunas}</div>
+            <div class="fer-centro" style="grid-column: span 2;">
+              <span class="fer-nome" style="color:#888;">Nenhum item com encaixe</span>
+              <span style="font-size:0.9rem;color:#aaa;max-width:420px;text-align:center;line-height:1.6;">Itens de Grau II ganham 1 encaixe e os de Grau IV ganham 2. Eleve o Grau na aba [3]. As runas caem de chefes, elites e baús do Pesadelo em diante.</span>
+            </div>
+          </div>`;
+      } else {
+        const cor = COR_RARIDADE[itemRuna.rar] ?? "#aaa";
+        const slotsHTML = Array.from({ length: itemRuna.slots }, (_, k) => {
+          const nome = itemRuna.runas[k];
+          const id = nome ? idRunaPorNome(nome) : null;
+          const info = id ? RUNAS[id] : null;
+          return `
+            <button class="run-slot${k === ferreiroRunaSlot ? " sel" : ""}" data-runa-slot="${k}" style="${info ? `--cor:${info.cor};` : ""}">
+              <span class="run-simbolo">${info ? info.simbolo : "○"}</span>
+              <span class="run-txt"><span class="run-nome">Encaixe ${k + 1}${k === ferreiroRunaSlot ? " · selecionado" : ""}</span><span class="run-efeito">${info ? `${info.nome}: ${info.efeito}` : "vazio"}</span></span>
+            </button>`;
+        }).join("");
+        const ocupado = itemRuna.runas[ferreiroRunaSlot];
+        const aviso = ferreiroRunaPendente
+          ? `<span style="color:#ff8787;">Escolha ${ferreiroRunaPendente} de novo para confirmar: a ${ocupado} sai e é destruída.</span>`
+          : ocupado ? `<span style="color:#ffd43b;">Encaixe ocupado: trocar destrói a ${ocupado}.</span>`
+          : `<span style="color:#888;">Escolha uma runa para o encaixe ${ferreiroRunaSlot + 1}.</span>`;
+        const carrossel = planosRunas.map((q, i) => {
+          const c = COR_RARIDADE[q.rar] ?? "#aaa";
+          const marcas = Array.from({ length: q.slots }, (_, k) => {
+            const id = q.runas[k] ? idRunaPorNome(q.runas[k]!) : null;
+            return id ? `<span style="color:${RUNAS[id].cor};">${RUNAS[id].simbolo}</span>` : `<span style="color:#555;">○</span>`;
+          }).join(" ");
+          return `
+            <button class="fer-card${i === ferreiroRunaItemIdx ? " sel" : ""}" data-runa-item="${i}" style="${i === ferreiroRunaItemIdx ? `border-color:${c};` : ""}">
+              <span class="fer-card-faixa" style="background:${c};"></span>
+              <span class="fer-card-tipo">${TIPO_NOME[q.tipo]}${q.noLoadout ? " · no loadout" : ""}</span>
+              <span class="fer-card-nome" style="color:${c};">${q.nome}${marcaGrau(q.grau)}</span>
+              <span class="fer-card-estado">${marcas}</span>
+            </button>`;
+        }).join("");
+        html += `
+          <div class="fer-bancada">
+            <div class="fer-mats">
+              <span class="tl-rotulo">Suas runas · [Q–Y] encaixar</span>
+              ${listaRunas}
+            </div>
+            <div class="fer-centro">
+              <span class="tl-rotulo">Encaixes · [↑↓] escolher</span>
+              ${slotsHTML}
+              <span style="font-size:0.85rem;line-height:1.5;text-align:center;">${aviso}</span>
+            </div>
+            <div class="fer-resultado" style="border-color:${cor};">
+              <span class="tl-rotulo" style="color:${cor};">${TIPO_NOME[itemRuna.tipo]} · Grau ${romanoGrau(itemRuna.grau)}${itemRuna.noLoadout ? " · NO LOADOUT" : ""}</span>
+              <span class="fer-nome" style="color:${cor};">${itemRuna.nome}${marcaGrau(itemRuna.grau)}</span>
+              <p class="moc-desc">${itemRuna.descricao}</p>
+              <div style="display:flex;flex-direction:column;gap:4px;border-top:1px dashed #333;padding-top:10px;">
+                <span class="tl-rotulo">Runas ativas no loadout</span>
+                <span style="font-size:0.85rem;line-height:1.6;">${resumoLoadout || `<span style="color:#888;">Nenhuma</span>`}</span>
+              </div>
+              <span style="font-size:0.8rem;color:#ff8787;margin-top:auto;">Runas valem só nos itens levados. Perder o item na morte perde as runas dele.</span>
+            </div>
+          </div>
+          <div class="fer-carrossel-wrap">
+            <span class="tl-rotulo">Itens com encaixe · [←→] trocar</span>
+            <div class="fer-carrossel" id="runa-carrossel">${carrossel}</div>
           </div>`;
       }
     }
@@ -2009,9 +2269,28 @@ function render() {
       </div>`;
     app.innerHTML = html;
 
-    const irAba = (aba: "forjar" | "refinar") => { ferreiroAba = aba; render(); };
+    const irAba = (aba: "forjar" | "refinar" | "grau" | "runas") => { ferreiroAba = aba; ferreiroRunaPendente = null; render(); };
+    document.getElementById("btn-aba-runas")!.onclick = () => irAba("runas");
+    const selecionarItemRuna = (i: number) => {
+      if (i < 0 || i >= planosRunas.length || i === ferreiroRunaItemIdx) return;
+      ferreiroRunaItemIdx = i; ferreiroRunaSlot = 0; ferreiroRunaPendente = null; playSfx("hover"); render();
+    };
+    const selecionarSlotRuna = (k: number) => {
+      if (!itemRuna || k < 0 || k >= itemRuna.slots || k === ferreiroRunaSlot) return;
+      ferreiroRunaSlot = k; ferreiroRunaPendente = null; playSfx("hover"); render();
+    };
+    const escolherRuna = (nome: string) => {
+      if (!itemRuna || (lerDrops()[nome] ?? 0) <= 0) return;
+      const ocupado = itemRuna.runas[ferreiroRunaSlot];
+      if (ocupado && ferreiroRunaPendente !== nome) { ferreiroRunaPendente = nome; playSfx("hover"); render(); return; }
+      ferreiroRunaPendente = null;
+      const r = encaixarRuna(itemRuna.nome, ferreiroRunaSlot, nome);
+      if (r.ok) playSfx("hit");
+      render();
+    };
     document.getElementById("btn-aba-forjar")!.onclick = () => irAba("forjar");
     document.getElementById("btn-aba-refinar")!.onclick = () => irAba("refinar");
+    document.getElementById("btn-aba-grau")!.onclick = () => irAba("grau");
     document.getElementById("btn-ferreiro-diario")!.onclick = () => abrirDiario("FERREIRO");
 
     const selecionarReceita = (i: number) => {
@@ -2025,7 +2304,7 @@ function render() {
         registrarItemVisto(r.nome);
         const atual = lerAlvoDeCaca();
         if (atual?.tipo === "RECEITA" && atual.nome === r.nome) definirAlvoDeCaca(null);
-        playSfx("hit");
+        playSfx("forja");
       }
       render();
     };
@@ -2039,15 +2318,40 @@ function render() {
       if (!plano?.pode || !plano.custo || !plano.materiais) return;
       const { arma, custo, materiais } = plano;
       if (lerSave().gold < custo.ouro) return;
-      if (!consumirDrops(materiais)) { render(); return; }
+      const pagar = custo.poEstelar > 0 ? { ...materiais, [NOME_PO_ESTELAR]: custo.poEstelar } : materiais;
+      if (!consumirDrops(pagar)) { render(); return; }
       gastarGold(custo.ouro);
       definirRefino(arma.name, custo.nivelAlvo);
       if (custo.nivelAlvo >= NIVEL_MESTRE_FERREIRO && !temFlag(FLAG_MESTRE_FERREIRO)) desbloquearFlag(FLAG_MESTRE_FERREIRO);
-      playSfx("hit");
+      playSfx("forja");
       render();
     };
 
-    if (ferreiroAba === "forjar") {
+    const selecionarItemGrau = (i: number) => {
+      if (i < 0 || i >= planosGrau.length || i === ferreiroGrauIdx) return;
+      ferreiroGrauIdx = i; playSfx("hover"); render();
+    };
+    const elevarGrau = () => {
+      const p = planosGrau[ferreiroGrauIdx];
+      if (!p?.pode || !p.custo) return;
+      if (lerSave().gold < p.custo.ouro) return;
+      if (!consumirDrops({ [p.custo.nomeFragmento]: p.custo.fragmentos })) { render(); return; }
+      gastarGold(p.custo.ouro);
+      definirGrau(p.nome, p.custo.grauAlvo);
+      playSfx("forja");
+      render();
+    };
+
+    if (ferreiroAba === "runas") {
+      document.querySelectorAll<HTMLElement>("[data-runa-item]").forEach(el => { el.onclick = () => selecionarItemRuna(Number(el.dataset.runaItem)); });
+      document.querySelectorAll<HTMLElement>("[data-runa-slot]").forEach(el => { el.onclick = () => selecionarSlotRuna(Number(el.dataset.runaSlot)); });
+      document.querySelectorAll<HTMLButtonElement>("[data-runa-nome]").forEach(el => { if (!el.disabled) el.onclick = () => escolherRuna(el.dataset.runaNome!); });
+      manterScroll(document.getElementById("runa-carrossel"), "runas", document.querySelector<HTMLElement>("#runa-carrossel .fer-card.sel"), "x");
+    } else if (ferreiroAba === "grau") {
+      document.querySelectorAll<HTMLElement>("[data-grau-idx]").forEach(el => { el.onclick = () => selecionarItemGrau(Number(el.dataset.grauIdx)); });
+      const bG = document.getElementById("btn-elevar-grau"); if (bG && !bG.hasAttribute("disabled")) bG.onclick = elevarGrau;
+      manterScroll(document.getElementById("grau-carrossel"), "grau", document.querySelector<HTMLElement>("#grau-carrossel .fer-card.sel"), "x");
+    } else if (ferreiroAba === "forjar") {
       document.querySelectorAll<HTMLElement>("[data-receita-idx]").forEach(el => { el.onclick = () => selecionarReceita(Number(el.dataset.receitaIdx)); });
       const bF = document.getElementById("btn-forjar"); if (bF && !bF.hasAttribute("disabled")) bF.onclick = forjar;
       const bR = document.getElementById("btn-rastrear"); if (bR) bR.onclick = rastrear;
@@ -2065,7 +2369,24 @@ function render() {
       if (k === "d") { e.preventDefault(); abrirDiario("FERREIRO"); return; }
       if (k === "1") { irAba("forjar"); return; }
       if (k === "2") { irAba("refinar"); return; }
+      if (k === "3") { irAba("grau"); return; }
+      if (k === "4" && ferreiroAba !== "runas") { irAba("runas"); return; }
       if (k === "escape") { estadoAtual = "LOBBY"; render(); return; }
+      if (ferreiroAba === "runas") {
+        if (k === "arrowright") { e.preventDefault(); selecionarItemRuna(ferreiroRunaItemIdx + 1); return; }
+        if (k === "arrowleft") { e.preventDefault(); selecionarItemRuna(ferreiroRunaItemIdx - 1); return; }
+        if (k === "arrowdown") { e.preventDefault(); selecionarSlotRuna(ferreiroRunaSlot + 1); return; }
+        if (k === "arrowup") { e.preventDefault(); selecionarSlotRuna(ferreiroRunaSlot - 1); return; }
+        const r = runasEstoque[TECLAS_RUNA.indexOf(k.toUpperCase())];
+        if (r) escolherRuna(r.info.nome);
+        return;
+      }
+      if (ferreiroAba === "grau") {
+        if (k === "arrowright") { e.preventDefault(); selecionarItemGrau(ferreiroGrauIdx + 1); return; }
+        if (k === "arrowleft") { e.preventDefault(); selecionarItemGrau(ferreiroGrauIdx - 1); return; }
+        if (k === "f") elevarGrau();
+        return;
+      }
       if (ferreiroAba === "refinar") {
         if (k === "arrowright") { e.preventDefault(); selecionarArmaRefino(ferreiroRefinoIdx + 1); return; }
         if (k === "arrowleft") { e.preventDefault(); selecionarArmaRefino(ferreiroRefinoIdx - 1); return; }
@@ -2077,6 +2398,11 @@ function render() {
       if (k === "f") { forjar(); return; }
       if (k === "r") { rastrear(); }
     };
+    return;
+  }
+
+  if (estadoAtual === "ALTAR") {
+    renderAltarJuramentos(app);
     return;
   }
 
@@ -2148,12 +2474,9 @@ function render() {
 
     const comecar = (classe: IClasse) => {
       aplicarClasse(jogador, classe);
+      const metaPedeNivel = aplicarMetaNoInicioDaRun();
 
-      const saveFastTravel = lerSave();
-      const andaresDisponiveis = Object.keys(saveFastTravel.historicoAndares || {})
-        .map(Number)
-        .filter(a => (saveFastTravel.historicoAndares?.[a] ?? 0) >= 10 && a > 1)
-        .sort((a, b) => b - a);
+      const andaresDisponiveis = andaresViagemRapida(expedicaoAtiva.id, dificuldadeAtiva, expedicaoAtiva.andares);
 
       const prosseguir = () => {
         if (andaresDisponiveis.length > 0) {
@@ -2165,11 +2488,17 @@ function render() {
       };
 
       // Marco Desbravador: começa a run escolhendo 1 carta de habilidade
-      if (temDesbravador(saveFastTravel)) {
+      if (temDesbravador(lerSave())) {
         cartaInicialDesbravador = true;
-        skillsPendenteDeEscolha = 1;
+        skillsPendenteDeEscolha += 1;
         opcoesHabilidadesAtuais = [];
         (jogador as any)._afterLevelUpAction = () => { cartaInicialDesbravador = false; prosseguir(); };
+        irParaTelaLevelUp();
+        return;
+      }
+      // Juramentos do Saber: níveis e pontos iniciais são distribuídos antes da primeira sala
+      if (metaPedeNivel) {
+        (jogador as any)._afterLevelUpAction = () => prosseguir();
         irParaTelaLevelUp();
         return;
       }
@@ -2279,16 +2608,13 @@ function render() {
   }
 
   if (estadoAtual === "FAST_TRAVEL") {
-    const saveFastTravel = lerSave();
-    const andaresDisponiveis = Object.keys(saveFastTravel.historicoAndares || {})
-      .map(Number)
-      .filter(a => (saveFastTravel.historicoAndares?.[a] ?? 0) >= 10 && a > 1)
-      .sort((a, b) => b - a);
+    const andaresDisponiveis = andaresViagemRapida(expedicaoAtiva.id, dificuldadeAtiva, expedicaoAtiva.andares);
 
     let html = `
       <div style="max-width:600px; margin:0 auto; text-align:center;">
         <h2 style="color:#ffd700;">Viagem Rápida (Fast Travel)</h2>
-        <p style="color:#bbb; margin-bottom: 20px;">Você dominou os primeiros andares da masmorra. Deseja pular diretamente para um andar avançado? Todo o XP e Ouro até lá serão calculados e entregues a você!</p>
+        <p style="color:#888; margin:-6px 0 10px; font-size:0.85rem;">${expedicaoAtiva.nome} · ${difAtiva().nome}</p>
+        <p style="color:#bbb; margin-bottom: 20px;">Você dominou os primeiros andares nesta dificuldade. Deseja pular diretamente para um andar avançado? Todo o XP e Ouro até lá serão calculados e entregues a você!</p>
         
         <div style="display:flex; flex-direction:column; gap:10px;">
           <button class="btn-action" id="btn-fast-travel-1" style="border-color:#aaa;">
@@ -2321,7 +2647,7 @@ function render() {
         andarAtual = a;
         salaAtual = 0;
         atualizarAndarMax(andarAtual);
-        registrarChegadaAndar(andarAtual);
+        registrarChegadaAndar(andarAtual, expedicaoAtiva.id, dificuldadeAtiva);
 
         let nivelUp = 0;
         while (jogador.experience >= jogador.experienceToNextLevel) {
@@ -2368,6 +2694,9 @@ function render() {
 
     // Constroi a lista de armas disponiveis (inicial + desbloqueadas no save)
     const refinosLoadout = save.refinos ?? {};
+    const grausLoadout = save.graus ?? {};
+    const gL = (n: string) => grausLoadout[n] ?? 0;
+    const danoGrauL = (a: IWeapons) => Math.floor(a.damage * multiplicadorGrauArma(gL(a.name)));
     const armasDisponiveis = ["Espada Quebrada", ...save.armasExtras]
       .filter((name, i, arr) => arr.indexOf(name) === i)
       .map(name => listaArmas[name])
@@ -2387,7 +2716,9 @@ function render() {
       .filter((a): a is IAcessorio => Boolean(a));
 
     const maxAcessorios = save.andarMaxAlcancado >= 10 ? 3 : (save.andarMaxAlcancado >= 5 ? 2 : 1);
-    const temEspacoSeguro = save.andarMaxAlcancado >= 7;
+    // Calamidade: o Espaço Seguro não funciona, então o cadeado nem aparece.
+    const seguroDesativado = save.andarMaxAlcancado >= 7 && !difAtiva().espacoSeguro;
+    const temEspacoSeguro = save.andarMaxAlcancado >= 7 && difAtiva().espacoSeguro;
 
     const nomesArmasDisponiveis = armasDisponiveis.map(a => a.name);
     let selectedArma = nomesArmasDisponiveis.includes(loadoutAtual.arma) ? loadoutAtual.arma : "Espada Quebrada";
@@ -2446,9 +2777,9 @@ function render() {
 
       type Slot = { rot: string; nome: string; cor: string; sub: string; item: string };
       const slots: Slot[] = [
-        { rot: "ARMA", nome: nomeComRefino(arma.name, refinosLoadout[arma.name] ?? 0), cor: rarColor[arma.raridade] ?? "#aaa", sub: `${arma.damage} dano · ${escalaArmaTexto(arma)}`, item: arma.name },
-        { rot: "ARMADURA", nome: armadura.name, cor: rarColor[armadura.raridade] ?? "#aaa", sub: `+${armadura.bonusVida} Vida · +${armadura.bonusDefesa} DEF${armadura.passiva ? ` · ${armadura.passiva.nome}` : ""}`, item: armadura.name },
-        ...accs.map((a, i) => ({ rot: `ACESSÓRIO ${i + 1}`, nome: a ? a.name : "— vazio —", cor: a ? (rarColor[a.raridade] ?? "#aaa") : "#555", sub: a ? efeitoAcessorio(a) : "clique para escolher", item: a ? a.name : "" })),
+        { rot: "ARMA", nome: nomeComRefino(arma.name, refinosLoadout[arma.name] ?? 0, gL(arma.name)), cor: rarColor[arma.raridade] ?? "#aaa", sub: `${danoGrauL(arma)} dano · ${escalaArmaTexto(arma)}`, item: arma.name },
+        (() => { const ag = comGrauArmadura(armadura, gL(armadura.name)); return { rot: "ARMADURA", nome: `${armadura.name}${marcaGrau(gL(armadura.name))}`, cor: rarColor[armadura.raridade] ?? "#aaa", sub: `+${ag.bonusVida} Vida · +${ag.bonusDefesa} DEF${armadura.passiva ? ` · ${armadura.passiva.nome}` : ""}`, item: armadura.name }; })(),
+        ...accs.map((a, i) => ({ rot: `ACESSÓRIO ${i + 1}`, nome: a ? `${a.name}${marcaGrau(gL(a.name))}` : "— vazio —", cor: a ? (rarColor[a.raridade] ?? "#aaa") : "#555", sub: a ? efeitoAcessorio(comGrauAcessorio(a, gL(a.name))) : "clique para escolher", item: a ? a.name : "" })),
       ];
       if (temPocoes) {
         const resumoPoc = nomesConsumiveisEstoque.filter(c => selecionadosConsumiveis[c]).map(c => `${c.replace(/^Poção de /, "")} ×${selecionadosConsumiveis[c]}`).join(" · ");
@@ -2472,8 +2803,8 @@ function render() {
       let pocoesHTML = "";
       if (slotAtivo === 0) {
         titulo = "Escolha a arma"; subtitulo = `${armasDisponiveis.length} no Lobby · ordenadas por dano`;
-        linhas = [...armasDisponiveis].sort((a, b) => b.damage - a.damage).map(a => ({
-          nome: nomeComRefino(a.name, refinosLoadout[a.name] ?? 0), cor: rarColor[a.raridade] ?? "#aaa", info: `${a.damage} dano · ${escalaArmaTexto(a)}`,
+        linhas = [...armasDisponiveis].sort((a, b) => danoGrauL(b) - danoGrauL(a)).map(a => ({
+          nome: nomeComRefino(a.name, refinosLoadout[a.name] ?? 0, gL(a.name)), cor: rarColor[a.raridade] ?? "#aaa", info: `${danoGrauL(a)} dano · ${escalaArmaTexto(a)}`,
           tag: a.name === selectedArma ? "EQUIPADA" : (ROTULO_RARIDADE[a.raridade] ?? a.raridade), tagCor: a.name === selectedArma ? "#ffd43b" : (rarColor[a.raridade] ?? "#aaa"),
           sel: a.name === selectedArma, off: false, acao: () => { selectedArma = a.name; },
         }));
@@ -2481,7 +2812,7 @@ function render() {
       } else if (slotAtivo === 1) {
         titulo = "Escolha a armadura"; corTitulo = "#74c0fc"; subtitulo = `${armadurasDisponiveis.length} no Lobby`;
         linhas = armadurasDisponiveis.map(a => ({
-          nome: a.name, cor: rarColor[a.raridade] ?? "#aaa", info: `+${a.bonusVida} Vida · +${a.bonusDefesa} DEF${a.passiva ? ` · ${a.passiva.nome}` : ""}`,
+          nome: `${a.name}${marcaGrau(gL(a.name))}`, cor: rarColor[a.raridade] ?? "#aaa", info: `+${comGrauArmadura(a, gL(a.name)).bonusVida} Vida · +${comGrauArmadura(a, gL(a.name)).bonusDefesa} DEF${a.passiva ? ` · ${a.passiva.nome}` : ""}`,
           tag: a.name === selectedArmadura ? "EQUIPADA" : (ROTULO_RARIDADE[a.raridade] ?? a.raridade), tagCor: a.name === selectedArmadura ? "#ffd43b" : (rarColor[a.raridade] ?? "#aaa"),
           sel: a.name === selectedArmadura, off: false, acao: () => { selectedArmadura = a.name; },
         }));
@@ -2494,7 +2825,7 @@ function render() {
           const emOutro = !vazio && selectedAcessorios.some((x, j) => j !== k && x === a.name);
           const sel = selectedAcessorios[k] === a.name;
           return {
-            nome: vazio ? "— vazio —" : a.name, cor: vazio ? "#666" : (rarColor[a.raridade] ?? "#aaa"), info: efeitoAcessorio(a),
+            nome: vazio ? "— vazio —" : `${a.name}${marcaGrau(gL(a.name))}`, cor: vazio ? "#666" : (rarColor[a.raridade] ?? "#aaa"), info: efeitoAcessorio(comGrauAcessorio(a, gL(a.name))),
             tag: emOutro ? "em outro slot" : sel ? "EQUIPADO" : "", tagCor: emOutro ? "#666" : "#ffd43b",
             sel, off: emOutro, acao: () => { if (!emOutro) selectedAcessorios[k] = a.name; },
           };
@@ -2548,7 +2879,7 @@ function render() {
               <div class="ld-totais">
                 <span style="color:#fff;">Bônus: +${vidaTotal} Vida · +${armadura.bonusDefesa} DEF${extras ? ` · ${extras}` : ""}</span>
                 <span>Dano base ${arma.damage} · ${totPocoes} ${totPocoes === 1 ? "poção" : "poções"}</span>
-                ${temEspacoSeguro ? `<span style="color:#ffd43b;">🔒 Seguro: ${selectedItemSeguro ?? "nenhum"}</span>` : ""}
+                ${temEspacoSeguro ? `<span style="color:#ffd43b;">🔒 Seguro: ${selectedItemSeguro ?? "nenhum"}</span>` : seguroDesativado ? `<span style="color:#ff6b6b;">🔓 Espaço Seguro desativado (${difAtiva().nome})</span>` : ""}
               </div>
             </div>
             <div class="ld-dir">
@@ -2675,7 +3006,7 @@ function render() {
       
       <div class="character-sheet-box">
         <div class="char-info-row text-yellow">
-          <span>${jogador.name} ${jogador.classe ? `[${jogador.classe}]` : ""} - Nv. ${jogador.level}</span>
+          <span${tituloCalamidadeRun ? ` style="color:${COR_TITULO_CALAMIDADE};text-shadow:0 0 6px #000,0 0 2px ${COR_TITULO_CALAMIDADE};" title="${TITULO_CALAMIDADE}"` : ""}>${jogador.name} ${jogador.classe ? `[${jogador.classe}]` : ""} - Nv. ${jogador.level}${tituloCalamidadeRun ? `<br><small style="letter-spacing:1px;">☄ ${TITULO_CALAMIDADE}</small>` : ""}</span>
           <span style="color:#c2255c;">XP: ${jogador.experience}/${jogador.experienceToNextLevel}</span>
         </div>
         <div class="char-info-row text-yellow" style="margin-top: -5px;">
@@ -2697,7 +3028,7 @@ function render() {
         
         <div class="char-equip-row" style="margin-top:10px;">
           <img src="sprites/sword-icon.png" style="width:16px;height:16px;">
-          <span class="has-tooltip" style="cursor:help;">Arma: ${jogador.equippedWeapon ? nomeComRefino(jogador.equippedWeapon.name, jogador.refinosArmas[jogador.equippedWeapon.name] ?? 0) : "Nenhuma"} (${jogador.danoComArma()} dano)
+          <span class="has-tooltip" style="cursor:help;">Arma: ${jogador.equippedWeapon ? nomeComRefino(jogador.equippedWeapon.name, jogador.refinosArmas[jogador.equippedWeapon.name] ?? 0, jogador.grausItens[jogador.equippedWeapon.name] ?? 0) : "Nenhuma"} (${jogador.danoComArma()} dano)
             ${jogador.equippedWeapon ? getWeaponTooltip(jogador.equippedWeapon) : ""}
           </span>
         </div>
@@ -2730,7 +3061,7 @@ function render() {
   jogador.emCombate = isCombat;
   const titleText = `${expedicaoAtiva.nome} — Andar ${andarAtual}`;
   const seloDif = dificuldadeAtiva > 0 ? `<div class="selo-dif-linha"><span class="selo-dif" style="color:${difAtiva().cor};border-color:${difAtiva().cor};">${difAtiva().nome}</span></div>` : "";
-  mainPanelHTML += `<div class="floor-title" style="color: ${expedicaoAtiva.corTema};">${titleText}</div>${seloDif}`;
+  mainPanelHTML += `<div class="floor-title" style="color: ${expedicaoAtiva.corTema};">${titleText}</div>${seloDif}${htmlRegrasDoAndar()}`;
   mainPanelHTML += renderBadgeClimaHTML(jogador, isCombat);
 
   mainPanelHTML += `<div class="main-content-box" style="border-color: ${expedicaoAtiva.corTema};">`;
@@ -2739,7 +3070,12 @@ function render() {
 
   if (isCombat) {
     const tagElite = combateAtualIsElite && salaAtual !== 7 ? ` <span style="color:#fcc419;">[ELITE]</span>` : "";
-    mainPanelHTML += `<div class="event-title" style="font-size: 1.5rem; margin-top: 0;">Combate${tagElite}</div>`;
+    const mirando = alvoAtaqueSel !== null && contextoAlvo !== null && estadoAtual === "BATALHA" && !painelCombate && !painelHabilidades;
+    if (mirando) {
+      mainPanelHTML += `<div class="alvo-cab"><span class="event-title" style="font-size: 1.5rem; margin: 0; color:#ffd43b;">${contextoAlvo!.titulo}${tagElite}</span><span class="alvo-dica">clique no inimigo ou use [1–${inimigosAtuais.length}] / [↑↓]</span></div>`;
+    } else {
+      mainPanelHTML += `<div class="event-title" style="font-size: 1.5rem; margin-top: 0;">Combate${tagElite}</div>`;
+    }
     inimigosAtuais.forEach((ini, idx) => {
       const vidaAtual = Math.max(0, Math.floor(ini.life));
       const porcentagemVida = Math.max(0, (ini.life / ini.maxLife) * 100);
@@ -2749,14 +3085,25 @@ function render() {
       const tomouDano = (ini as any)._lastRenderedLife !== undefined && ini.life < (ini as any)._lastRenderedLife;
       (ini as any)._lastRenderedLife = ini.life;
 
+      const podeMirar = mirando && ini.life > 0;
+      const naMira = podeMirar && idx === alvoAtaqueSel;
+      const prev = naMira ? contextoAlvo!.previa(ini, idx) : null;
+      const pctDepois = prev && prev.dano !== null ? (prev.vidaDepois / ini.maxLife) * 100 : porcentagemVida;
+      const tagLinha = podeMirar ? "button" : "div";
       mainPanelHTML += `
-      <div class="enemy-health-row ${tomouDano ? 'shake-hit' : ''}">
-        <div class="enemy-name">(${idx + 1}) ${ini.name}${renderTagMecanicaBossHTML(ini)}${formatarTagIntencao(ini, jogador.defense, jogador.danoSofridoMultiplier, intencaoOcultaNoBreu(ini, jogador))} <span style="font-size: 0.9em; margin-left: 5px; vertical-align: -1px;">${getConditionIcons(ini.condicoes)}</span></div>
+      <${tagLinha} class="enemy-health-row ${tomouDano ? 'shake-hit' : ''}${podeMirar ? " alvo-opcao" : ""}${naMira ? " na-mira" : ""}"${podeMirar ? ` data-alvo-idx="${idx}"` : ""}>
+        <div class="enemy-name">${podeMirar ? `<span class="alvo-marca">${naMira ? "▶" : ""}</span>` : ""}(${idx + 1}) ${ini.name}${mirando ? (contextoAlvo!.marca?.(idx) ?? "") : ""}${renderTagMecanicaBossHTML(ini)}${ini.faseDificuldade === "ATIVA" ? ` <span class="tag-afixo" style="color:#ff6b6b;border-color:#ff6b6b;" title="2ª fase: golpe PESADO a cada 3 turnos">FASE II</span>` : ""}${renderTagsAfixosHTML(ini.afixos)}${formatarTagIntencao(ini, jogador.defense, jogador.danoSofridoMultiplier, intencaoOcultaNoBreu(ini, jogador))} <span style="font-size: 0.9em; margin-left: 5px; vertical-align: -1px;">${getConditionIcons(ini.condicoes)}</span></div>
         <div class="enemy-bar-wrapper">
           <div class="enemy-bar-fill ${tomouDano ? 'health-drop animate-width' : 'animate-width'}" style="background-color: ${getConditionBarColor(ini.condicoes, "#ff4b4b")}; width: ${porcentagemVida}%; --prev-width: ${prevPorcentagemVida}%; --target-width: ${porcentagemVida}%;"></div>
+          ${prev && prev.dano !== null ? `<div class="enemy-bar-golpe" style="left:${pctDepois}%; width:${Math.max(0, porcentagemVida - pctDepois)}%;"></div>` : ""}
           <div class="enemy-bar-text">${vidaAtual}/${ini.maxLife}</div>
         </div>
-      </div>
+        ${prev && (prev.dano !== null || prev.avisos.length > 0) ? `<div class="alvo-previa">
+          ${prev.dano !== null ? `<span>Seu golpe: <b style="color:#ffd43b;">−${prev.dano}</b>${prev.danoCritico !== undefined ? ` <small>(crítico −${prev.danoCritico})</small>` : ""}</span>
+          <span>Vida: ${prev.abate ? `<b class="alvo-abate">ABATE</b>` : `<b>${prev.vidaAntes ?? vidaAtual} → ${prev.vidaDepois}</b>`}</span>` : ""}
+          ${prev.avisos.map(a => `<span style="color:#ff922b;">! ${a}</span>`).join("")}
+        </div>` : ""}
+      </${tagLinha}>
       `;
     });
 
@@ -2895,6 +3242,12 @@ function render() {
     mainPanelHTML += renderPainelHabilidadesHTML();
   } else if (estadoAtual === "BATALHA" && painelCombate) {
     mainPanelHTML += renderPainelCombateHTML();
+  } else if (estadoAtual === "BATALHA" && alvoAtaqueSel !== null && contextoAlvo !== null) {
+    const alvoNome = inimigosAtuais[alvoAtaqueSel]?.name ?? "";
+    mainPanelHTML += `<div class="action-buttons-container">
+      <div class="btn-action-container"><button class="action-btn-styled alvo-confirmar" id="btn-alvo-atacar"><span class="key-hint" style="color: #a9e34b; margin-right: 5px;">(Enter)</span> ${contextoAlvo.rotuloConfirmar} ${alvoNome}</button></div>
+      <div class="btn-action-container"><button class="action-btn-styled" id="btn-alvo-voltar"><span class="key-hint" style="color: #a9e34b; margin-right: 5px;">(Esc)</span> Voltar</button></div>
+    </div>`;
   } else if (estadoAtual !== "LEVEL_UP_SCREEN" && estadoAtual !== "ESCOLHA_SALA" && !emEvolucao) {
     mainPanelHTML += `<div class="action-buttons-container">`;
     opcoesAcao.forEach((opcao, idx) => {
@@ -2922,10 +3275,34 @@ function render() {
     btnBolso.onclick = () => abrirDiario(origemAtual);
   }
 
+  if (estadoAtual === "BATALHA" && alvoAtaqueSel !== null && contextoAlvo !== null) {
+    document.querySelectorAll<HTMLElement>("[data-alvo-idx]").forEach(el => {
+      el.onclick = () => {
+        const i = Number(el.dataset.alvoIdx);
+        if (i === alvoAtaqueSel) confirmarAlvoAtaque(i);
+        else { alvoAtaqueSel = i; playSfx("hover"); render(); }
+      };
+    });
+    document.getElementById("btn-alvo-atacar")!.onclick = () => confirmarAlvoAtaque();
+    document.getElementById("btn-alvo-voltar")!.onclick = cancelarAlvoAtaque;
+  }
+
   window.onkeydown = (e) => {
     if (!document.getElementById("parry-overlay") && (e.code === "Space" || e.key === "Enter") && isTyping) {
       e.preventDefault();
       finalizarTypewriterImediato();
+      return;
+    }
+    if (estadoAtual === "BATALHA" && alvoAtaqueSel !== null && contextoAlvo !== null && !document.getElementById("parry-overlay")) {
+      if (e.key === "ArrowDown" || e.key === "ArrowRight") { e.preventDefault(); moverMiraAtaque(1); return; }
+      if (e.key === "ArrowUp" || e.key === "ArrowLeft") { e.preventDefault(); moverMiraAtaque(-1); return; }
+      if (e.key === "Enter" || e.code === "Space") { e.preventDefault(); confirmarAlvoAtaque(); return; }
+      if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); cancelarAlvoAtaque(); return; }
+      const n = parseInt(e.key) - 1;
+      if (n >= 0 && inimigosAtuais[n] && inimigosAtuais[n]!.life > 0) {
+        if (n === alvoAtaqueSel) confirmarAlvoAtaque(n);
+        else { alvoAtaqueSel = n; playSfx("hover"); render(); }
+      }
       return;
     }
     if (!document.getElementById("parry-overlay") && e.key.toLowerCase() === "d" && (estadoAtual === "ESCOLHA_SALA" || estadoAtual === "EVENTO_FOGUEIRA")) {
@@ -2963,7 +3340,21 @@ function iniciarNovaRun() {
   setParryWindowBonus(0);
   const saveMarcos = lerSave();
   enemy.multDanoContraChefes = temCacadorDeChefes(saveMarcos) ? 1 + BONUS_DANO_CHEFES : 1;
-  setMultJanelaDourada(temIntocavel(saveMarcos) ? MULT_JANELA_INTOCAVEL : 1);
+  multJanelaBaseRun = (temIntocavel(saveMarcos) ? MULT_JANELA_INTOCAVEL : 1) * difAtiva().multJanelaDourada;
+  setMultJanelaDourada(multJanelaBaseRun);
+  setRupturaAtual(difAtiva().ruptura);
+  setMultVelocidadeDefesa(difAtiva().multVelocidadeDefesa);
+  enemy.multDanoJogador = 1;
+  enemy.multDanoSala = 1;
+  ecosUltimoChefe = 0;
+  despertarPendente = 0;
+  modoDespertar = false;
+  runaGarantidaPendente = temPesadeloVencido(saveMarcos);
+  tituloCalamidadeRun = temCalamidadeVencida(saveMarcos);
+  setFaseTresSoberanos(difAtiva().faseTresChefeFinal);
+  andarDosAgouros = 0;
+  definirAgourosDoAndar([]);
+  definirMultMarca(1);
   rerrolagensCartasRestantes = temEnciclopediaViva(saveMarcos) ? 1 : 0;
   cartaInicialDesbravador = false;
   danoNoChefeFinal = false;
@@ -2972,7 +3363,7 @@ function iniciarNovaRun() {
   furiaSkipouPrimeiroTurno = false;
   primeiroTurnoDoCombate = true;
   primeiraSalaCombate = true;
-  for (const s of jogador.skills) if (s instanceof RenascerDasCinzas) s.usadoNoCombate = false;
+  for (const s of jogador.skills) if (s instanceof RenascerDasCinzas) { s.usadoNoCombate = false; s.segundoUsoNoCombate = false; }
   assassinoCritou = false;
   descricoesUsadasNaRun = new Set();
   altaresPegosNaRun = new Set();
@@ -2983,6 +3374,41 @@ function iniciarNovaRun() {
   render();
 }
 
+/**
+ * Fase 5: aplica Juramentos e Runas no herói recém-criado (depois da classe e do loadout).
+ * Devolve true se sobrou nível ou ponto de atributo para distribuir na tela de level up.
+ */
+function aplicarMetaNoInicioDaRun(): boolean {
+  const save = lerSave();
+  const b = bonusJuramentos(save.juramentos ?? {});
+  const loadout = lerLoadout();
+  const itens = [loadout.arma, loadout.armadura, ...loadout.acessorios].filter(n => n && n !== "Sem Acessório");
+  jogador.runas = somarRunas(itens, save.encaixes ?? {}, save.graus ?? {});
+  jogador.bonusDanoCritico = b.bonusDanoCritico;
+  jogador.multCuraPocao = b.multPocao;
+  enemy.multDanoJogador = b.multDano * (1 + RUNA_FURIA * (jogador.runas.FURIA ?? 0));
+
+  const multVida = b.multVida + RUNA_BASTIAO * (jogador.runas.BASTIAO ?? 0);
+  if (multVida > 1) {
+    jogador.maxLife = Math.floor(jogador.maxLife * multVida);
+    jogador.life = jogador.maxLife;
+  }
+  setRupturaAtual(Math.max(0, difAtiva().ruptura - b.reducaoRuptura));
+  for (let i = 0; i < b.pocoesIniciais; i++) jogador.inventory.push("Poção de Cura");
+
+  for (let i = 0; i < b.niveisIniciais; i++) {
+    jogador.experience = jogador.experienceToNextLevel;
+    jogador.levelUp();
+  }
+  if (b.niveisIniciais > 0) {
+    jogador.life = jogador.maxLife; jogador.energy = jogador.maxEnergy; jogador.mana = jogador.maxMana;
+    skillsPendenteDeEscolha = b.niveisIniciais;
+    opcoesHabilidadesAtuais = [];
+  }
+  jogador.pontosDeAtributo += b.pontosIniciais;
+  return b.niveisIniciais > 0 || b.pontosIniciais > 0;
+}
+
 function aplicarLoadoutAoJogador() {
   const loadout = lerLoadout();
   jogador.weaponInventory = [listaArmas["Espada Quebrada"]!];
@@ -2991,14 +3417,75 @@ function aplicarLoadoutAoJogador() {
     jogador.equippedWeapon = arma;
     if (!jogador.weaponInventory.includes(arma)) jogador.weaponInventory.push(arma);
   }
+  jogador.grausItens = lerGraus();
   const armadura = listaArmaduras[loadout.armadura];
-  if (armadura) jogador.equiparArmadura(armadura);
+  if (armadura) jogador.equiparArmadura(comGrauArmadura(armadura, jogador.grausItens[armadura.name] ?? 0));
   loadout.acessorios.forEach(accName => {
     const acessorio = listaAcessorios[accName];
-    if (acessorio) jogador.equiparAcessorio(acessorio);
+    if (acessorio) jogador.equiparAcessorio(comGrauAcessorio(acessorio, jogador.grausItens[acessorio.name] ?? 0));
   });
   jogador.inventory = [...consumiveisLevadosNaRun];
   jogador.refinosArmas = lerRefinos();
+}
+
+// ---------------------------------------------------------------------
+// Fase 4 das dificuldades: Agouros, Marca da Calamidade, Névoa Arcana
+// ---------------------------------------------------------------------
+
+let multJanelaBaseRun = 1;
+/** Ecos ganhos no último chefe de andar (exibidos na tela de recompensa). */
+let ecosUltimoChefe = 0;
+let andarDosAgouros = 0;
+let turnosMareCaotica = 0;
+/** Avisos de Agouro guardados até o próximo combate (gerarInimigos limpa o log). */
+let avisosAgourosPendentes: string[] = [];
+const custosOriginaisSkill = new WeakMap<Habilidade, { mana: number | undefined; energia: number | undefined }>();
+
+/** Aplica (ou desfaz) a Névoa Arcana nos custos das habilidades do jogador. Idempotente. */
+function sincronizarCustosNevoa() {
+  for (const s of jogador.skills) {
+    let orig = custosOriginaisSkill.get(s);
+    if (!orig) { orig = { mana: s.custoMana, energia: s.custoEnergia }; custosOriginaisSkill.set(s, orig); }
+    if (orig.mana !== undefined) s.custoMana = custoComNevoa(orig.mana);
+    if (orig.energia !== undefined) s.custoEnergia = custoComNevoa(orig.energia);
+  }
+}
+
+/** Marca da Calamidade: +X% de dano inimigo por sala do andar sem o chefe derrotado. */
+function atualizarMarcaCalamidade() {
+  const m = difAtiva().marcaCalamidade;
+  definirMultMarca(m > 0 ? 1 + m * Math.max(0, salaAtual) : 1);
+  // Relíquia Coroa do Eclipse: +4% de dano por sala do andar
+  const coroa = jogador?.equippedAccessories.some(a => a.name === "Coroa do Eclipse");
+  enemy.multDanoSala = coroa ? 1 + RELIQUIA_COROA_POR_SALA * Math.max(0, salaAtual) : 1;
+}
+
+function qtdAgourosNoAndar(andar: number): number {
+  if (!difAtiva().agouros) return 0;
+  return andar >= 6 ? 2 : 1;
+}
+
+/** Na primeira vez em cada andar: sorteia os Agouros e reaplica as regras que dependem deles. */
+function prepararAndarSeNecessario() {
+  if (andarDosAgouros === andarAtual) return;
+  andarDosAgouros = andarAtual;
+  const agouros = sortearAgouros(qtdAgourosNoAndar(andarAtual));
+  definirAgourosDoAndar(agouros);
+  setMultJanelaDourada(multJanelaBaseRun * (temAgouro("ECLIPSE") ? MULT_JANELA_ECLIPSE : 1));
+  sincronizarCustosNevoa();
+  atualizarMarcaCalamidade();
+  avisosAgourosPendentes = agouros.map(id => `! ☾ Agouro do andar ${andarAtual}: ${AGOUROS[id].nome}. ${AGOUROS[id].dica}`);
+}
+
+/** Linha de Agouros + Marca exibida abaixo do selo de dificuldade. */
+function htmlRegrasDoAndar(): string {
+  const partes: string[] = [];
+  if (estadoAndar.agouros.length > 0) partes.push(renderTagsAgourosHTML(estadoAndar.agouros));
+  if (estadoAndar.multMarca > 1) {
+    const pct = Math.round((estadoAndar.multMarca - 1) * 100);
+    partes.push(`<span class="tag-agouro tag-marca" title="Marca da Calamidade: inimigos causam +${pct}% de dano até o chefe do andar cair.">✷ Marca +${pct}%</span>`);
+  }
+  return partes.length ? `<div class="agouros-linha">${partes.join("")}</div>` : "";
 }
 
 function avancarSala() {
@@ -3007,13 +3494,15 @@ function avancarSala() {
     salaAtual = 1;
     andarAtual++;
     atualizarAndarMax(andarAtual);
-    registrarChegadaAndar(andarAtual);
+    registrarChegadaAndar(andarAtual, expedicaoAtiva.id, dificuldadeAtiva);
     atualizarLog(`Você avançou para o andar ${andarAtual}, Sala 1!`);
   } else {
     salaAtual++;
     atualizarLog(`Você avançou para a sala ${salaAtual} do andar ${andarAtual}.`);
   }
   if (salaAtual === 1) historicoAndar = [];
+  prepararAndarSeNecessario();
+  atualizarMarcaCalamidade();
   if (salaAtual === 7) historicoAndar[7] = "BOSS";
   else if (!historicoAndar[salaAtual]) historicoAndar[salaAtual] = combateAtualIsElite ? "ELITE" : "COMBATE";
   const msgClimaSala = registrarAvancoSalaClima(jogador, false);
@@ -3026,7 +3515,7 @@ function aplicarRecompensa(ini: enemy, atkBase: number, hpBase: number) {
   const r = recompensaInimigo(atkBase, hpBase, andarAtual);
   const dif = difAtiva();
   ini.xpReward = Math.floor(r.xp * dif.xp);
-  ini.goldReward = Math.floor(r.ouro * dif.ouro);
+  ini.goldReward = Math.floor(r.ouro * dif.ouro * (temAgouro("GANANCIA") ? MULT_OURO_GANANCIA : 1));
 }
 
 function gerarInimigos() {
@@ -3035,6 +3524,13 @@ function gerarInimigos() {
   inimigosAtuais = [];
   inimigosFugindo = [];
   clearCombatLog();
+  turnosMareCaotica = 0;
+  sincronizarCustosNevoa();
+  for (const aviso of avisosAgourosPendentes) pushCombatLog(aviso);
+  avisosAgourosPendentes = [];
+  if (difAtiva().marcaCalamidade > 0 && estadoAndar.multMarca > 1) {
+    pushCombatLog(`! ✷ Marca da Calamidade: inimigos causam +${Math.round((estadoAndar.multMarca - 1) * 100)}% de dano nesta sala.`);
+  }
   if (salaAtual === 7) {
     playMusic("boss");
     danoNoChefeFinal = false;
@@ -3052,6 +3548,7 @@ function gerarInimigos() {
 
       const boss = new enemy(bossName, finalATK, finalHP, true);
       aplicarRecompensa(boss, atkBaseBoss, hpBaseBoss);
+      if (difAtiva().faseChefes && andarAtual < expedicaoAtiva.andares) boss.faseDificuldade = "ESPERA";
       inimigosAtuais.push(boss);
       registrarMonstroNoDiario(bossName);
 
@@ -3088,6 +3585,8 @@ function gerarInimigos() {
       const novoInimigo = new enemy(monstro, finalATK, finalHP, false);
       aplicarRecompensa(novoInimigo, atkBase, hpBase);
       novoInimigo.isElite = combateAtualIsElite;
+      const qtdAfixos = combateAtualIsElite ? difAtiva().afixosElite : Math.random() < difAtiva().chanceAfixoComum ? 1 : 0;
+      novoInimigo.afixos = sortearAfixos(qtdAfixos);
       inimigosAtuais.push(novoInimigo);
       registrarMonstroNoDiario(monstro);
     }
@@ -3109,7 +3608,7 @@ function gerarInimigos() {
   }
 
   primeiroTurnoDoCombate = true;
-  for (const s of jogador.skills) if (s instanceof RenascerDasCinzas) s.usadoNoCombate = false;
+  for (const s of jogador.skills) if (s instanceof RenascerDasCinzas) { s.usadoNoCombate = false; s.segundoUsoNoCombate = false; }
 
   if (salaAtual === 7) {
     estadoAtual = "EVENTO_BOSS";
@@ -3154,6 +3653,7 @@ function consolidarExtracaoVitoriosa(tipoResultado: "VITÓRIA" | "FUGA") {
 
   armasEncontradasNaRun.forEach((wName) => {
     adicionarArmaExtra(wName);
+    registrarGrauItem(wName, dificuldadeAtiva);
     registrarItemVisto(wName);
   });
   consumiveisEncontradosNaRun.forEach((cName) => {
@@ -3163,6 +3663,7 @@ function consolidarExtracaoVitoriosa(tipoResultado: "VITÓRIA" | "FUGA") {
   equipamentosEncontradosNaRun.forEach((eq) => {
     if (eq.tipo === "armadura") adicionarArmaduraExtra(eq.nome);
     else adicionarAcessorioExtra(eq.nome);
+    registrarGrauItem(eq.nome, dificuldadeAtiva);
     registrarItemVisto(eq.nome);
   });
   runStats.itensExtraidos = [...armasEncontradasNaRun, ...consumiveisEncontradosNaRun, ...equipamentosEncontradosNaRun.map(e => e.nome)];
@@ -3172,6 +3673,8 @@ function consolidarExtracaoVitoriosa(tipoResultado: "VITÓRIA" | "FUGA") {
 }
 
 function menuBatalhaPrincipal(inicioDeNovoTurno: boolean = true) {
+  alvoAtaqueSel = null;
+  contextoAlvo = null;
   painelHabilidades = null;
   painelCombate = null;
   extracaoJaConsolidada = false;
@@ -3179,6 +3682,7 @@ function menuBatalhaPrincipal(inicioDeNovoTurno: boolean = true) {
 
   if (jogador.life <= 0) tentarRenascer();
   if (jogador.life <= 0) {
+    playSfx("derrota");
     runStats.resultado = "MORTE";
     runStats.andarDaMorte = andarAtual;
     runStats.salaDaMorte = salaAtual;
@@ -3209,7 +3713,8 @@ function menuBatalhaPrincipal(inicioDeNovoTurno: boolean = true) {
     const armadurasBasicas = ["Robes Rasgados", "Vestes de Couro"];
     const acessoriosBasicos = ["Sem Acessório", "Amuleto da Vitalidade", "Anel da Força", "Anel da Sorte"];
     const loadoutAtual = lerLoadout();
-    const isSeguro = (itemName: string) => (loadoutAtual.itemSeguro === itemName && andarAtual <= 6);
+    // Calamidade: o Espaço Seguro não funciona.
+    const isSeguro = (itemName: string) => (difAtiva().espacoSeguro && loadoutAtual.itemSeguro === itemName && andarAtual <= 6);
     const itensPerdidosLog: string[] = [];
 
     if (loadoutAtual.arma && loadoutAtual.arma !== "Espada Quebrada" && !isSeguro(loadoutAtual.arma)) {
@@ -3371,7 +3876,8 @@ function escalaArmaTexto(a: IWeapons): string {
 /** Dano por ataque básico com esta arma, usando os atributos, passivas e refino atuais. */
 function danoRealDaArma(arma: IWeapons): number {
   const refino = multiplicadorRefino(jogador.refinosArmas[arma.name] ?? 0);
-  return Math.max(1, Math.floor((arma.calcularDano(jogador) + jogador.bonusDanoFixo) * jogador.multDanoArma * refino));
+  const grau = multiplicadorGrauArma(jogador.grausItens[arma.name] ?? 0);
+  return Math.max(1, Math.floor((arma.calcularDano(jogador) + jogador.bonusDanoFixo) * jogador.multDanoArma * refino * grau));
 }
 
 function intencoesInimigasHTML(): string {
@@ -3450,6 +3956,7 @@ function menuTrocarArma() {
     acao: () => {
       if (arma.name === jogador.equippedWeapon.name) return; // já equipada: não gasta o turno
       jogador.equippedWeapon = arma;
+      playSfx("equipar");
       painelCombate = null;
       opcoesAcao = [];
       atualizarLog(`Você equipou a arma ${arma.name}!`, () => {
@@ -3504,7 +4011,7 @@ function renderTrocaArmaHTML(): string {
         <span class="rc-faixa"></span>
         <span class="arma-corpo">
           <span class="arma-topo"><span class="key-hint">${i < 9 ? `[${i + 1}]` : "[—]"}</span><span style="color:${cor};">${ROTULO_RARIDADE[arma.raridade]}</span></span>
-          <span class="arma-nome">${nomeComRefino(arma.name, jogador.refinosArmas[arma.name] ?? 0)}</span>
+          <span class="arma-nome">${nomeComRefino(arma.name, jogador.refinosArmas[arma.name] ?? 0, jogador.grausItens[arma.name] ?? 0)}</span>
           <span class="arma-dano" style="color:${equipada ? "#bbb" : diff >= 0 ? "#fff" : "#ff8787"};">${dano}</span>
           <span class="arma-sub">dano · base ${arma.damage}</span>
           <span class="arma-delta" style="color:${equipada ? "#888" : diff > 0 ? "#69db7c" : diff < 0 ? "#ff8787" : "#bbb"};">${equipada ? "em uso" : `${diff > 0 ? "+" : ""}${diff} vs. atual`}</span>
@@ -3545,6 +4052,7 @@ function usarConsumivelPorNome(nome: string) {
     return;
   }
   const hpAntes = jogador.life;
+  if (item.name.startsWith("Poção")) playSfx("pocao");
   const buff = item.usar(jogador);
   const curado = jogador.life - hpAntes;
   if (curado > 0) runStats.vidaCurada += curado;
@@ -3736,6 +4244,7 @@ function registrarConsumoItemNaRun(nomeConsumivel: string) {
 
 function usarConsumivelEmAlvo(item: IConsumivel, itemIdx: number, alvo: enemy) {
   const hpAntes = jogador.life;
+  if (item.name.startsWith("Poção")) playSfx("pocao");
   const buff = item.usar(jogador, alvo);
   const curado = Math.max(0, jogador.life - hpAntes);
   if (curado > 0) runStats.vidaCurada += curado;
@@ -3749,17 +4258,124 @@ function usarConsumivelEmAlvo(item: IConsumivel, itemIdx: number, alvo: enemy) {
   });
 }
 
-function escolherAlvoAtaque() {
-  if (inimigosAtuais.length === 1) {
-    atacarInimigo(0);
-  } else {
-    opcoesAcao = inimigosAtuais.map((ini, idx) => ({
-      texto: `Atacar ${ini.name}`,
-      acao: () => atacarInimigo(idx)
-    }));
-    opcoesAcao.push({ texto: "Voltar", acao: () => menuBatalhaPrincipal(false) });
-    render();
+/** Índice do inimigo na mira durante uma escolha de alvo (null = fora da escolha). */
+let alvoAtaqueSel: number | null = null;
+
+/** O que a escolha de alvo atual está escolhendo: ataque básico, habilidade ou projétil da Rajada. */
+interface ContextoAlvo {
+  titulo: string;
+  /** Texto do botão de confirmar, antes do nome do alvo ("Atacar", "Usar Golpe Duplo em"). */
+  rotuloConfirmar: string;
+  previa: (ini: enemy, idx: number) => PrevisaoGolpe;
+  /** Etiqueta extra ao lado do nome (ex.: projéteis já mirados nele). */
+  marca?: (idx: number) => string;
+  confirmar: (idx: number) => void;
+  cancelar: () => void;
+}
+let contextoAlvo: ContextoAlvo | null = null;
+
+function abrirSelecaoAlvo(ctx: ContextoAlvo, selInicial: number) {
+  contextoAlvo = ctx;
+  alvoAtaqueSel = selInicial;
+  opcoesAcao = [];
+  render();
+}
+
+/** Primeiro vivo, ou o último alvo escolhido se ainda estiver vivo. */
+function alvoInicialPadrao(): number {
+  if (alvoUltimoAtaque !== null && (inimigosAtuais[alvoUltimoAtaque]?.life ?? 0) > 0) return alvoUltimoAtaque;
+  return Math.max(0, inimigosAtuais.findIndex(i => i.life > 0));
+}
+
+/** Avisos de afixo/guarda que valem para qualquer golpe de habilidade. */
+function avisosContraHabilidade(alvo: enemy): string[] {
+  const avisos: string[] = [];
+  if (alvo.temAfixo("ANULADOR") && !alvo.anuladorUsado) avisos.push(`${AFIXOS.ANULADOR.nome}: anula a 1ª habilidade que o acertar`);
+  if (alvo.temAfixo("BLINDADO") && alvo.golpesBlindagem < GOLPES_BLINDAGEM) avisos.push(`${AFIXOS.BLINDADO.nome}: −${Math.round(REDUCAO_BLINDADO * 100)}% de dano`);
+  if (alvo.emGuarda()) avisos.push("Em guarda: dano reduzido neste turno");
+  return avisos;
+}
+
+/** Dano bruto do próximo ataque básico contra este alvo, sem crítico e sem gastar buffs. */
+function danoBrutoAtaqueBasico(alvo: enemy): number {
+  let dano = jogador.danoComArma();
+  const dominio = jogador.skills.find(s => s.nome === "Domínio da Morte");
+  if (dominio && MORTOS_VIVOS_SET.has(alvo.name)) dano = Math.floor(dano * (dominio.nivel === 1 ? 1.5 : dominio.nivel === 2 ? 1.75 : 2.0));
+  if (furiaPenalidadeAtiva) dano = Math.floor(dano * 0.85);
+  if (jogador.activeBuffs.some(b => b.name === "Prontidão")) dano = Math.floor(dano * 1.5);
+  return dano;
+}
+
+interface PrevisaoGolpe {
+  /** null = a habilidade só calcula o dano ao ser usada. */
+  dano: number | null;
+  danoCritico?: number;
+  /** Vida antes deste golpe (padrão: a vida atual). */
+  vidaAntes?: number;
+  vidaDepois: number;
+  abate: boolean;
+  avisos: string[];
+}
+
+function preverAtaqueBasico(alvo: enemy): PrevisaoGolpe {
+  const bruto = danoBrutoAtaqueBasico(alvo);
+  const dano = alvo.preverDano(bruto);
+  const vida = Math.max(0, Math.floor(alvo.life));
+  const avisos: string[] = [];
+  if (alvo.temAfixo("ESPINHOSO") && !armaADistancia(jogador.equippedWeapon)) {
+    avisos.push(`${AFIXOS.ESPINHOSO.nome}: devolve ~${Math.max(1, Math.floor(dano * REFLEXO_ESPINHOSO))} de dano a você`);
   }
+  if (alvo.temAfixo("BLINDADO") && alvo.golpesBlindagem < GOLPES_BLINDAGEM) {
+    avisos.push(`${AFIXOS.BLINDADO.nome}: −${Math.round(REDUCAO_BLINDADO * 100)}% de dano (${GOLPES_BLINDAGEM - alvo.golpesBlindagem} golpe${GOLPES_BLINDAGEM - alvo.golpesBlindagem > 1 ? "s" : ""} até quebrar)`);
+  }
+  if (alvo.emGuarda()) avisos.push("Em guarda: dano reduzido neste turno");
+  if (alvo.temAfixo("EXPLOSIVO") && dano >= vida) avisos.push(`${AFIXOS.EXPLOSIVO.nome}: explode em você ao morrer`);
+  return { dano, danoCritico: alvo.preverDano(bruto * 2), vidaDepois: Math.max(0, vida - dano), abate: dano >= vida, avisos };
+}
+
+function escolherAlvoAtaque() {
+  const vivos = inimigosAtuais.map((ini, idx) => ({ ini, idx })).filter(v => v.ini.life > 0);
+  if (vivos.length <= 1) {
+    atacarInimigo(vivos[0]?.idx ?? 0);
+    return;
+  }
+  // Começa no alvo que morre com o golpe; senão, mantém o último alvo (se vivo) ou o primeiro
+  const abate = vivos.find(v => preverAtaqueBasico(v.ini).abate);
+  abrirSelecaoAlvo({
+    titulo: "Escolha o alvo",
+    rotuloConfirmar: "Atacar",
+    previa: (ini) => preverAtaqueBasico(ini),
+    confirmar: (idx) => atacarInimigo(idx),
+    cancelar: () => menuBatalhaPrincipal(false),
+  }, abate?.idx ?? alvoInicialPadrao());
+}
+let alvoUltimoAtaque: number | null = null;
+
+function moverMiraAtaque(passo: number) {
+  if (alvoAtaqueSel === null) return;
+  const vivos = inimigosAtuais.map((ini, idx) => ({ ini, idx })).filter(v => v.ini.life > 0).map(v => v.idx);
+  if (vivos.length === 0) return;
+  const pos = Math.max(0, vivos.indexOf(alvoAtaqueSel));
+  alvoAtaqueSel = vivos[(pos + passo + vivos.length) % vivos.length]!;
+  playSfx("hover");
+  render();
+}
+
+function confirmarAlvoAtaque(idx?: number) {
+  const alvo = idx ?? alvoAtaqueSel;
+  const ctx = contextoAlvo;
+  if (alvo === null || !ctx || !inimigosAtuais[alvo] || inimigosAtuais[alvo]!.life <= 0) return;
+  alvoAtaqueSel = null;
+  contextoAlvo = null;
+  alvoUltimoAtaque = alvo;
+  ctx.confirmar(alvo);
+}
+
+function cancelarAlvoAtaque() {
+  const ctx = contextoAlvo;
+  alvoAtaqueSel = null;
+  contextoAlvo = null;
+  if (ctx) ctx.cancelar(); else menuBatalhaPrincipal(false);
 }
 
 const MORTOS_VIVOS_SET = new Set([
@@ -3772,6 +4388,8 @@ const MORTOS_VIVOS_SET = new Set([
 ]);
 
 function atacarInimigo(alvoIdx: number) {
+  alvoAtaqueSel = null;
+  contextoAlvo = null;
   const alvo = inimigosAtuais[alvoIdx]!;
   let danoBase = jogador.danoComArma();
 
@@ -3793,18 +4411,21 @@ function atacarInimigo(alvoIdx: number) {
   const critTotal = jogador.taxaCritica;
   const furiaAtivaNow = jogador.activeBuffs.some(b => b.name === "Fúria Descontrolada");
   const isCrit = furiaAtivaNow || Math.random() < critTotal || (jogador.classe === "Assassino" && primeiraSalaCombate && !assassinoCritou);
-  const danoBruto = Math.floor(isCrit ? danoBase * 2 : danoBase);
+  const danoBruto = Math.floor(isCrit ? danoBase * (2 + jogador.bonusDanoCritico) : danoBase);
   if (isCrit) {
     triggerScreenShake = true;
   }
 
+  enemy.origemDano = armaADistancia(jogador.equippedWeapon) ? "OUTRO" : "BASICO";
   const danoFinal = alvo.receberDano(danoBruto);
+  enemy.origemDano = "OUTRO";
   runStats.danoCausado += danoFinal;
   if (isCrit) {
     runStats.acertosCriticos++;
     if (alvo.life > 0) iluminarInimigoNoBreu(alvo, "Crítico");
   }
-  playSfx("hit");
+  const tagsCritico = isCrit ? jogador.aoCriticar(alvo, danoFinal, inimigosAtuais) : [];
+  playSfx(isCrit ? "critico" : "hit");
 
   const lifesteal = jogador.aplicarRouboDeVida(danoFinal);
   if (lifesteal > 0) runStats.vidaCurada += lifesteal;
@@ -3816,6 +4437,7 @@ function atacarInimigo(alvoIdx: number) {
   if (furiaPenalidadeAtiva) msg += ` [ressaca -15%]`;
   if (prontidaoIndex !== -1) msg += ` [Prontidão +50%]`;
   if (multMortoVivo > 1.0) msg += ` [Domínio da Morte x${multMortoVivo}]`;
+  if (tagsCritico.length) msg += ` [${tagsCritico.join(" · ")}]`;
 
   if (jogador.equippedWeapon.name === "Adaga Venenosa" && alvo.life > 0 && Math.random() <= 0.50) {
     alvo.adicionarCondicao({ nome: "Envenenado", duracao: 3, danoOpcional: 10 });
@@ -3862,13 +4484,22 @@ let skillEmFoco: string | null = null;
 /** Passiva Única: chance de repetir a habilidade de graça (recursos gastos na repetição são devolvidos). */
 function tentarEcoPrimordial(habilidade: Habilidade, alvo: number): void {
   const eco = jogador.skills.find((s): s is EcoPrimordial => s instanceof EcoPrimordial);
-  if (!eco || habilidade.tipo !== "ATIVA" || habilidade.nome === "Juízo Final") return;
-  if (!inimigosAtuais.some(i => i.life > 0) || Math.random() >= eco.chance) return;
-  let alvoEco = alvo;
-  if (!inimigosAtuais[alvoEco] || inimigosAtuais[alvoEco]!.life <= 0) alvoEco = inimigosAtuais.findIndex(i => i.life > 0);
-  const mana = jogador.mana, energia = jogador.energy, vida = jogador.life;
-  pushCombatLog(`* 🔁 [Eco Primordial] ${habilidade.nome} ecoa!`);
-  if (habilidade.usar(jogador, inimigosAtuais, alvoEco)) {
+  const ecoInfinito = jogador.skills.find((s): s is EcoInfinito => s instanceof EcoInfinito);
+  // Fase 5: a Runa do Eco soma 15% por runa à chance (com ou sem a passiva Eco Primordial)
+  const chanceRuna = RUNA_ECO * (jogador.runas.ECO ?? 0);
+  const chance = (eco?.chance ?? 0) + chanceRuna + (ecoInfinito?.chance ?? 0);
+  if (chance <= 0 || habilidade.tipo !== "ATIVA" || habilidade.nome === "Juízo Final") return;
+  // Fase 6: Eco Infinito (Mítica) ou Eco Primordial Desperto deixam o Eco ecoar de novo (até 3 seguidos)
+  const maxEcos = ecoInfinito || eco?.desperta ? 3 : 1;
+  const fonte = ecoInfinito ? "Eco Infinito" : eco ? "Eco Primordial" : RUNAS.ECO.nome;
+  for (let n = 1; n <= maxEcos; n++) {
+    if (!inimigosAtuais.some(i => i.life > 0) || Math.random() >= chance) return;
+    let alvoEco = alvo;
+    if (!inimigosAtuais[alvoEco] || inimigosAtuais[alvoEco]!.life <= 0) alvoEco = inimigosAtuais.findIndex(i => i.life > 0);
+    const mana = jogador.mana, energia = jogador.energy, vida = jogador.life;
+    pushCombatLog(`* 🔁 [${fonte}] ${habilidade.nome} ecoa${n > 1 ? ` de novo (${n}×)` : ""}!`);
+    if (!habilidade.usar(jogador, inimigosAtuais, alvoEco)) return;
+    aplicarDesperta(habilidade, jogador, inimigosAtuais, alvoEco);
     jogador.mana = Math.max(jogador.mana, mana);
     jogador.energy = Math.max(jogador.energy, energia);
     if (habilidade.custoVida) jogador.life = Math.min(jogador.maxLife, Math.max(jogador.life, vida));
@@ -3960,13 +4591,13 @@ function renderPainelHabilidadesHTML(): string {
     const custo = custoDaSkill(s);
     const pode = !custo.falta;
     const fav = favoritas.includes(s.nome);
-    const pips = "●".repeat(s.nivel) + "○".repeat(3 - s.nivel);
+    const pips = "●".repeat(s.nivel) + "○".repeat(3 - s.nivel) + (s.desperta ? "✦" : "");
     return `<button class="hab-tile ${pode ? "" : "sem-recurso"} ${s.nome === skillEmFoco ? "foco" : ""}" id="btn-acao-${idx}" data-nome="${s.nome}">
       <span class="hab-tile-topo">
         <span class="hab-tecla">${idx < 9 ? `[${idx + 1}]` : "[—]"}</span>
         <span class="hab-custo" style="color:${pode ? custo.cor : "#555"}; border-color:${pode ? custo.cor : "#333"};">${custo.txt}</span>
       </span>
-      <span class="hab-nome">${fav ? "★ " : ""}${s.nome}</span>
+      <span class="hab-nome"${s.desperta ? ` style="color:#ff922b;" title="Desperta: ${DESPERTAS[s.nome]?.efeito ?? ""}"` : ""}>${fav ? "★ " : ""}${s.nome}${s.desperta ? " ✦" : ""}</span>
       <span class="hab-tile-base">
         <span style="color:#888;">${ROTULO_ABA_HAB[categoriaDaHabilidade(s)]} · ${pips}</span>
         <span style="color:#ff8787;">${custo.falta}</span>
@@ -4052,17 +4683,20 @@ function usarHabilidade(idx: number) {
     const vivos = inimigosAtuais.filter(i => i.life > 0);
     const alvosEscolhidos: enemy[] = [];
 
+    const danoBaseHit = Math.floor((habilidade.nivel === 1 ? 10 : habilidade.nivel === 2 ? 14 : 20) * escalaMagiaPorNivel(jogador));
+    const multStatus = habilidade.nivel === 3 ? 0.15 : 0.10;
+    const bonusInt = calcBonusAtributo(jogador.intelligence, multStatus);
+    const bonusLuck = calcBonusAtributo(jogador.luck, multStatus);
+    const danoPorRajada = jogador.calcularDanoSkill(danoBaseHit + bonusInt + bonusLuck);
+
     const dispararRajadas = () => {
       jogador.mana -= custo;
-      const danoBaseHit = Math.floor((habilidade.nivel === 1 ? 10 : habilidade.nivel === 2 ? 14 : 20) * escalaMagiaPorNivel(jogador));
-      const multStatus = habilidade.nivel === 3 ? 0.15 : 0.10;
-      const bonusInt = calcBonusAtributo(jogador.intelligence, multStatus);
-      const bonusLuck = calcBonusAtributo(jogador.luck, multStatus);
-      const danoPorRajada = jogador.calcularDanoSkill(danoBaseHit + bonusInt + bonusLuck);
+      playSfx("magia");
 
       pushCombatLog(`> ✨ RAJADA MÍSTICA v${habilidade.nivel} (${alvosEscolhidos.length} projéteis)!`);
       let totalLS = 0;
       let totalCausado = 0;
+      enemy.origemDano = "HABILIDADE";
       alvosEscolhidos.forEach(a => {
         if (a.life <= 0) {
           const substituto = inimigosAtuais.find(x => x.life > 0);
@@ -4077,6 +4711,8 @@ function usarHabilidade(idx: number) {
         if (lifesteal > 0) runStats.vidaCurada += lifesteal;
         pushCombatLog(`* 🎯 Projétil em ${a.name}: ${causado} de dano mágico.`);
       });
+      aplicarDesperta(habilidade, jogador, inimigosAtuais, 0);
+      enemy.origemDano = "OUTRO";
 
       const inimigosDiferentes = new Set(alvosEscolhidos);
       const manaRestaurada = (5 + Math.floor(jogador.maxMana * 0.04)) * inimigosDiferentes.size;
@@ -4104,18 +4740,36 @@ function usarHabilidade(idx: number) {
           dispararRajadas();
           return;
         }
-        opcoesAcao = vivosAtuais.map((ini) => ({
-          texto: `Atacar ${ini.name}`,
-          acao: () => {
-            alvosEscolhidos.push(ini);
+        // Previsão: projéteis já mirados no mesmo inimigo contam antes deste (o 1º contra um Anulador é anulado)
+        const danosNoAlvo = (ini: enemy, qtd: number): number[] => {
+          const hit = ini.preverDano(danoPorRajada);
+          return Array.from({ length: qtd }, (_, i) => (i === 0 && ini.temAfixo("ANULADOR") && !ini.anuladorUsado) ? 0 : hit);
+        };
+        const jaMirados = (ini: enemy) => alvosEscolhidos.filter(a => a === ini).length;
+        const selAnterior = alvosEscolhidos.length > 0 ? inimigosAtuais.indexOf(alvosEscolhidos[alvosEscolhidos.length - 1]!) : -1;
+        abrirSelecaoAlvo({
+          titulo: `Rajada Mística · projétil ${rajadaAtual}/${maxRajadas}`,
+          rotuloConfirmar: `Disparar projétil ${rajadaAtual} em`,
+          previa: (ini) => {
+            const c = jaMirados(ini);
+            const danos = danosNoAlvo(ini, c + 1);
+            const vida = Math.max(0, Math.floor(ini.life));
+            const vidaAntes = Math.max(0, vida - danos.slice(0, c).reduce((t, d) => t + d, 0));
+            const dano = danos[c]!;
+            const avisos = avisosContraHabilidade(ini).filter(a => !a.startsWith(AFIXOS.ANULADOR.nome) || c === 0);
+            if (c > 0) avisos.unshift(`${c} ${c > 1 ? "projéteis já mirados" : "projétil já mirado"} aqui`);
+            return { dano, vidaAntes, vidaDepois: Math.max(0, vidaAntes - dano), abate: dano >= vidaAntes && vidaAntes > 0, avisos };
+          },
+          marca: (idx) => {
+            const c = jaMirados(inimigosAtuais[idx]!);
+            return c > 0 ? ` <span class="tag-afixo" style="color:#c77dff;border-color:#c77dff;">✦×${c}</span>` : "";
+          },
+          confirmar: (idx) => {
+            alvosEscolhidos.push(inimigosAtuais[idx]!);
             escolherProximoAlvo(rajadaAtual + 1);
-          }
-        }));
-        if (rajadaAtual === 1) {
-          opcoesAcao.push({ texto: "Voltar", acao: () => menuHabilidades() });
-        }
-        atualizarLog(`Rajada Mística: Selecione o alvo para o projétil ${rajadaAtual}/${maxRajadas}:`);
-        render();
+          },
+          cancelar: () => menuHabilidades(),
+        }, selAnterior >= 0 && (inimigosAtuais[selAnterior]?.life ?? 0) > 0 ? selAnterior : alvoInicialPadrao());
       };
       escolherProximoAlvo(1);
       return;
@@ -4125,8 +4779,14 @@ function usarHabilidade(idx: number) {
   const executar = (alvo: number) => {
     const hpInimigosAntes = inimigosAtuais.reduce((acc, i) => acc + Math.max(0, i.life), 0);
     const hpAntes = jogador.life;
-    const sucesso = habilidade.usar(jogador, inimigosAtuais, alvo);
-    if (sucesso) tentarEcoPrimordial(habilidade, alvo);
+    enemy.origemDano = "HABILIDADE";
+    let sucesso: boolean;
+    try { sucesso = habilidade.usar(jogador, inimigosAtuais, alvo); } finally { enemy.origemDano = "OUTRO"; }
+    if (sucesso) {
+      if ((habilidade.custoMana ?? 0) > 0) playSfx("magia");
+      aplicarDesperta(habilidade, jogador, inimigosAtuais, alvo);
+      tentarEcoPrimordial(habilidade, alvo);
+    }
     const hpInimigosDepois = inimigosAtuais.reduce((acc, i) => acc + Math.max(0, i.life), 0);
     const danoTotalSkill = Math.max(0, hpInimigosAntes - hpInimigosDepois);
     if (danoTotalSkill > 0) runStats.danoCausado += danoTotalSkill;
@@ -4136,9 +4796,10 @@ function usarHabilidade(idx: number) {
 
     opcoesAcao = [];
     if (sucesso) {
+      const nv = habilidade.desperta ? "✦" : `v${habilidade.nivel}`;
       const resumo = danoTotalSkill > 0
-        ? `${habilidade.nome} v${habilidade.nivel} causou ${danoTotalSkill} de dano!`
-        : `${habilidade.nome} v${habilidade.nivel} ativada!`;
+        ? `${habilidade.nome} ${nv} causou ${danoTotalSkill} de dano!`
+        : `${habilidade.nome} ${nv} ativada!`;
       atualizarLog(resumo, () => {
         setTimeout(() => {
           turnoInimigo();
@@ -4156,16 +4817,13 @@ function usarHabilidade(idx: number) {
   if (habilidade.alvoUnico) {
     const vivos = inimigosAtuais.filter(i => i.life > 0);
     if (vivos.length > 1) {
-      opcoesAcao = vivos.map((ini) => {
-        const indexReal = inimigosAtuais.indexOf(ini);
-        return {
-          texto: `Alvo: ${ini.name}`,
-          acao: () => executar(indexReal)
-        };
-      });
-      opcoesAcao.push({ texto: "Voltar", acao: () => menuHabilidades() });
-      atualizarLog(`Selecione o alvo para ${habilidade.nome}:`);
-      render();
+      abrirSelecaoAlvo({
+        titulo: `Alvo de ${habilidade.nome}`,
+        rotuloConfirmar: "Usar em",
+        previa: (ini) => ({ dano: null, vidaDepois: Math.max(0, Math.floor(ini.life)), abate: false, avisos: avisosContraHabilidade(ini) }),
+        confirmar: (idx) => executar(idx),
+        cancelar: () => menuHabilidades(),
+      }, alvoInicialPadrao());
       return;
     } else {
       const indexUnico = inimigosAtuais.findIndex(i => i.life > 0);
@@ -4178,7 +4836,27 @@ function usarHabilidade(idx: number) {
 }
 
 
+/** Relíquia Brasa Primordial: inimigos derrotados explodem nos outros (em cadeia, cada um explode uma vez). */
+function explodirBrasaPrimordial(): void {
+  if (!jogador.equippedAccessories.some(a => a.name === "Brasa Primordial")) return;
+  for (let rodada = 0; rodada < 6; rodada++) {
+    const novos = inimigosAtuais.filter(i => i.life <= 0 && !explodidosBrasa.has(i));
+    if (novos.length === 0) return;
+    for (const morto of novos) {
+      explodidosBrasa.add(morto);
+      const vivos = inimigosAtuais.filter(i => i.life > 0);
+      if (vivos.length === 0) continue;
+      const dano = Math.max(1, Math.floor(morto.maxLife * RELIQUIA_BRASA_EXPLOSAO));
+      let total = 0;
+      for (const v of vivos) total += v.receberDano(dano);
+      runStats.danoCausado += total;
+      pushCombatLog(`* 💥 [Brasa Primordial] ${morto.name} explode: ${total} de dano em ${vivos.length} inimigo${vivos.length > 1 ? "s" : ""}.`);
+    }
+  }
+}
+
 function processarMortes(): boolean {
+  explodirBrasaPrimordial();
   let mortos = false;
   const skillNecromante = jogador.skills.find(s => s.nome === "Domínio da Morte");
 
@@ -4202,8 +4880,48 @@ function processarMortes(): boolean {
         });
       }
 
+      // Fragmentos de Grau: chefes e elites das dificuldades (Desafiador = I … Calamidade = IV)
+      const fragmentos = qtdFragmentosGrau(alvo);
+      if (fragmentos > 0) {
+        const nomeFrag = nomeFragmentoGrau(dificuldadeAtiva);
+        for (let f = 0; f < fragmentos; f++) {
+          dropsColetadosNaRun.push(nomeFrag);
+          battleSummary.drops.push(nomeFrag);
+        }
+        pushCombatLog(`* ◆ Coletou na sacola: ${nomeFrag}${fragmentos > 1 ? ` x${fragmentos}` : ""}`);
+      }
+
+      // Fase 5: Runas (Pesadelo+) e Pó Estelar (Arcano+) de chefes e elites
+      const chefeFinalMorto = alvo.isBoss && emChefeFinal();
+      const qRunas = qtdRunasDoInimigo(dificuldadeAtiva, alvo.isBoss, chefeFinalMorto, !!alvo.isElite);
+      for (let r = 0; r < qRunas; r++) {
+        const runa = sortearRuna();
+        dropsColetadosNaRun.push(runa);
+        battleSummary.drops.push(runa);
+        pushCombatLog(`* ${RUNAS[idRunaPorNome(runa) ?? "FURIA"].simbolo} Coletou na sacola: ${runa}`);
+      }
+      const qPo = qtdPoEstelar(dificuldadeAtiva, alvo.isBoss, chefeFinalMorto, !!alvo.isElite);
+      if (qPo > 0) {
+        for (let k = 0; k < qPo; k++) { dropsColetadosNaRun.push(NOME_PO_ESTELAR); battleSummary.drops.push(NOME_PO_ESTELAR); }
+        pushCombatLog(`* ✦ Coletou na sacola: ${NOME_PO_ESTELAR}${qPo > 1 ? ` x${qPo}` : ""}`);
+      }
+
       battleSummary.inimigosDerrotados.push(alvo.name);
       battleSummary.xpGanho += alvo.xpReward;
+
+      // Afixo Explosivo: fere o jogador ao morrer (nunca abaixo de 1 de vida)
+      if (alvo.temAfixo("EXPLOSIVO")) {
+        const bruto = calcularDanoContraJogador(alvo, MULT_EXPLOSAO, jogador.defense, jogador.danoSofridoMultiplier);
+        const real = Math.min(bruto, Math.max(0, jogador.life - 1));
+        if (real > 0) {
+          jogador.life -= real;
+          runStats.danoRecebido += real;
+          playSfx("dano", 150);
+          tremerDanoRecebido(real >= jogador.maxLife * 0.2);
+          if (emChefeFinal()) danoNoChefeFinal = true;
+        }
+        pushCombatLog(`! 💥 [${AFIXOS.EXPLOSIVO.nome}] ${alvo.name} explodiu: ${real} de dano em você!`);
+      }
       battleSummary.ouroGanho += Math.floor(alvo.goldReward * jogador.goldMultiplier);
 
       // Domínio da Morte (Necromante v1/v2/v3)
@@ -4476,6 +5194,7 @@ function faseAtaqueInimigos() {
     }
 
     // 8. Golpe anunciado (o valor é o mesmo exibido na tag de intenção) entra na fila de defesa
+    ini.turnosAgidos++;
     const dano = calcularDanoContraJogador(ini, multDano, jogador.defense, jogador.danoSofridoMultiplier);
     const tipoGolpe: TipoIntencao = intencao.tipo === "CURA" ? "ATAQUE" : intencao.tipo;
     const rotuloCustom = intencao.rotulo !== "ATQ" && intencao.rotulo !== "PESADO" ? intencao.rotulo : undefined;
@@ -4498,7 +5217,22 @@ function faseAtaqueInimigos() {
     const minigame = MINIGAME_DA_INTENCAO[tipoGolpe];
     if (minigame) entrada.minigame = minigame;
     if (golpeEhDeSombra(entrada.rotulo)) reenvolverNoBreu.add(ini);
+    if (ini.temAfixo("AMALDICOADOR") && !entrada.condicao) {
+      const nome = MALDICOES_AMALDICOADOR[Math.floor(Math.random() * MALDICOES_AMALDICOADOR.length)]!;
+      entrada.condicao = nome === "Lentidão"
+        ? { nome, duracao: 2 }
+        : { nome, duracao: 3, danoOpcional: Math.max(3, Math.floor(ini.attackPower * 0.15)) };
+    }
     fila.push(entrada);
+    const cicloAfixo = ini.turnosAgidos % CICLO_VELOZ_INVOCADOR === 0;
+    if (cicloAfixo && ini.temAfixo("VELOZ")) {
+      fila.push({ ini, tipo: "ATAQUE", rotulo: "ATAQUE VELOZ", batidas: 1,
+        dano: calcularDanoContraJogador(ini, MULT_INTENCAO.ATAQUE, jogador.defense, jogador.danoSofridoMultiplier) });
+      pushCombatLog(`! 💨 [${AFIXOS.VELOZ.nome}] ${ini.name} ataca duas vezes!`);
+    }
+    if (cicloAfixo && ini.temAfixo("INVOCADOR") && inimigosAtuais.filter(x => x.life > 0).length < 5) {
+      invocarLacaio(ini);
+    }
 
     if (tipoGolpe === "PESADO") {
       const descCombo = entrada.batidas === 3 ? " em combo triplo" : entrada.batidas === 2 ? " em combo duplo" : "";
@@ -4507,6 +5241,19 @@ function faseAtaqueInimigos() {
       pushCombatLog(`! ${ini.name} prepara ${intencao.rotulo} (${dano})!`);
     }
     ini.consumirDuracaoCondicoes();
+  }
+
+  // Maré Caótica: a cada 3 turnos, um inimigo que já ia atacar ataca uma vez a mais
+  turnosMareCaotica++;
+  if (temAgouro("MARE_CAOTICA") && turnosMareCaotica % CICLO_MARE_CAOTICA === 0) {
+    const candidatos = fila.filter(f => f.ini.life > 0);
+    const escolhido = candidatos[Math.floor(Math.random() * candidatos.length)];
+    if (escolhido) {
+      const ini = escolhido.ini;
+      fila.push({ ini, tipo: "ATAQUE", rotulo: "MARÉ CAÓTICA", batidas: 1,
+        dano: calcularDanoContraJogador(ini, MULT_INTENCAO.ATAQUE, jogador.defense, jogador.danoSofridoMultiplier) });
+      pushCombatLog(`! 🌊 [Maré Caótica] ${ini.name} é arrastado pela maré e ataca de novo!`);
+    }
   }
 
   processarMortes();
@@ -4530,7 +5277,7 @@ function faseAtaqueInimigos() {
   render();
 
   executarFilaDefesa(fila, 0, {
-    linhas: [], danoTotal: 0, perfeitos: 0,
+    linhas: [], danoTotal: 0, rupturaTotal: 0, perfeitos: 0,
     temVelocidade, marcoDesbloqueado: false, reenvolverNoBreu,
   });
 }
@@ -4576,6 +5323,52 @@ function armaEhArcana(arma: IWeapons): boolean {
   const grauFisico = Math.max(VALOR_GRAU_ESCALA[s.strength] ?? 0, VALOR_GRAU_ESCALA[s.dexterity] ?? 0);
   return grauInt > grauFisico;
 }
+
+/** Fragmentos de Grau que um inimigo deixa: chefe do andar 2, chefe final 4, elite 50% de chance de 1. */
+function qtdFragmentosGrau(alvo: enemy): number {
+  if (dificuldadeAtiva <= 0) return 0;
+  if (alvo.isBoss) return emChefeFinal() ? 4 : 2;
+  if (alvo.isElite) return Math.random() < 0.5 ? 1 : 0;
+  return 0;
+}
+
+/** Arma achada na run: vai para a sacola e já luta com o Grau da dificuldade atual. */
+function registrarArmaDaRun(nome: string): void {
+  armasEncontradasNaRun.push(nome);
+  if (dificuldadeAtiva > (jogador.grausItens[nome] ?? 0)) jogador.grausItens[nome] = dificuldadeAtiva;
+}
+
+/** Arcos, bestas e armas arcanas atacam à distância (o afixo Espinhoso não devolve dano). */
+function armaADistancia(arma: IWeapons): boolean {
+  return armaEhArcana(arma) || /\b(Arco|Besta|Funda|Zarabatana)\b/i.test(arma.name);
+}
+
+/** Afixo Espinhoso: devolve dano ao jogador (nunca abaixo de 1 de vida). */
+enemy.aoRefletirEspinhos = (dano, ini) => {
+  const real = Math.min(dano, Math.max(0, jogador.life - 1));
+  if (real <= 0) return;
+  jogador.life -= real;
+  runStats.danoRecebido += real;
+  playSfx("dano");
+  tremerDanoRecebido(real >= jogador.maxLife * 0.2);
+  pushCombatLog(`! 🌵 [${AFIXOS.ESPINHOSO.nome}] ${ini.name} devolveu ${real} de dano!`);
+};
+
+/** Afixo Invocador: chama um lacaio fraco do andar (sem afixos, recompensa reduzida). */
+function invocarLacaio(invocador: enemy): void {
+  const lista = getMonstrosPorAndar()[andarAtual] ?? [];
+  const nome = lista[Math.floor(Math.random() * lista.length)] ?? invocador.name;
+  const atk = Math.max(1, Math.floor(invocador.attackPower * 0.4));
+  const hp = Math.max(10, Math.floor(invocador.maxLife * 0.3));
+  const lacaio = new enemy(nome, atk, hp, false);
+  lacaio.xpReward = Math.floor(invocador.xpReward * 0.25);
+  lacaio.goldReward = Math.floor(invocador.goldReward * 0.25);
+  inimigosAtuais.push(lacaio);
+  registrarMonstroNoDiario(nome);
+  pushCombatLog(`! 🔮 [${AFIXOS.INVOCADOR.nome}] ${invocador.name} invocou ${nome}!`);
+}
+
+const MALDICOES_AMALDICOADOR = ["Queimando", "Envenenado", "Lentidão"] as const;
 
 const REGEN_ATAQUE_BASICO_MIN = 6;
 const REGEN_ATAQUE_BASICO_PCT = 0.06;
@@ -4624,6 +5417,8 @@ interface FilaAtaqueInimigo {
 interface ResumoDefesa {
   linhas: string[];
   danoTotal: number;
+  /** Parte do dano que passou só pela Ruptura (defesas perfeitas). */
+  rupturaTotal: number;
   perfeitos: number;
   temVelocidade: boolean;
   marcoDesbloqueado: boolean;
@@ -4749,9 +5544,39 @@ function aplicarGolpeDaFila(golpe: FilaAtaqueInimigo, partes: ResultadoParry[], 
       extra = ` Postura de ${ini.name} rompida: Vulnerável (${durVuln}t)!`;
     }
     const nomeDefesa = golpe.minigame ? "DEFESA PERFEITA" : ehCombo ? "COMBO APARADO" : "PARRY PERFEITO";
-    pushCombatLog(`* ⚔️ ${nomeDefesa}! ${ini.name}: ${golpe.dano} de dano anulado.${tagEP}${extra}`);
-    resumo.linhas.push(`<span style="color:#ffd43b;">${nomeDefesa}</span> contra ${ini.name}${tagDetalhe}${tagEP}.${extra}`);
-    flashDanoDefesa(`0 dano${tagEP}`, "#ffd43b");
+    // Ruptura (Pesadelo+): parte do golpe passa mesmo na defesa perfeita. Não conta para o Intocável.
+    // rupturaAtual já desconta a Firmeza do Altar; a Mítica Sangue Frio anula a Ruptura
+    const sangueFrio = jogador.skills.find((s): s is SangueFrio => s instanceof SangueFrio);
+    const ruptura = sangueFrio ? 0 : Math.floor(golpe.dano * rupturaAtual);
+    const tagRuptura = ruptura > 0 ? ` Ruptura: ${ruptura} passou.` : "";
+    if (ruptura > 0) {
+      jogador.life -= ruptura;
+      runStats.danoRecebido += ruptura;
+      resumo.danoTotal += ruptura;
+      resumo.rupturaTotal += ruptura;
+    }
+    // Runa da Égide: o PERFEITO cura 3% da vida máxima por runa
+    const egide = jogador.runas.EGIDE ?? 0;
+    if (egide > 0 && jogador.life > 0 && jogador.life < jogador.maxLife) {
+      const curaEgide = Math.min(jogador.maxLife - jogador.life, Math.max(1, Math.floor(jogador.maxLife * RUNA_EGIDE * egide)));
+      jogador.life += curaEgide;
+      runStats.vidaCurada += curaEgide;
+      pushCombatLog(`* ${RUNAS.EGIDE.simbolo} [${RUNAS.EGIDE.nome}] O PERFEITO fechou suas feridas (+${curaEgide} HP).`);
+    }
+    if (sangueFrio) {
+      const mp = Math.min(jogador.maxMana - jogador.mana, sangueFrio.mana);
+      if (mp > 0) { jogador.mana += mp; extra += ` Sangue Frio: +${mp} MP.`; }
+    }
+    // Mítica Contragolpe Perfeito: o PERFEITO devolve um golpe no atacante
+    const contragolpe = jogador.skills.find((s): s is ContragolpePerfeito => s instanceof ContragolpePerfeito);
+    if (contragolpe && ini.life > 0) {
+      const causado = ini.receberDano(Math.max(1, Math.floor(jogador.danoComArma() * contragolpe.pct)));
+      runStats.danoCausado += causado;
+      extra += ` Contragolpe: ${causado} de dano em ${ini.name}${ini.life <= 0 ? " (derrotado!)" : ""}.`;
+    }
+    pushCombatLog(`* ⚔️ ${nomeDefesa}! ${ini.name}: ${golpe.dano - ruptura} de dano anulado.${tagRuptura}${tagEP}${extra}`);
+    resumo.linhas.push(`<span style="color:#ffd43b;">${nomeDefesa}</span> contra ${ini.name}${tagDetalhe}${tagEP}.${ruptura > 0 ? ` <span style="color:${difAtiva().cor};">Ruptura: −${ruptura} HP.</span>` : ""}${extra}`);
+    flashDanoDefesa(ruptura > 0 ? `-${ruptura} HP · Ruptura${tagEP}` : `0 dano${tagEP}`, "#ffd43b");
 
     if (parryStreak >= 10 && !temFlag("marco_10_parrys") && !resumo.marcoDesbloqueado) {
       desbloquearFlag("marco_10_parrys");
@@ -4792,13 +5617,18 @@ function aplicarGolpeDaFila(golpe: FilaAtaqueInimigo, partes: ResultadoParry[], 
 
   // --- Dano: média das partes (cada parte PERFEITO 0%, PARCIAL 50%/30%, FALHA 100%) ---
   const fracaoParcial = jogador._armorPassivaAtiva === "Muralha Antiga" ? 0.3 : FRACAO_DANO_PARCIAL;
-  const fracao = partes.reduce((acc, p) => acc + (p === "PERFEITO" ? 0 : p === "PARCIAL" ? fracaoParcial : 1), 0) / partes.length;
+  const fracao = partes.reduce((acc, p) => acc + (p === "PERFEITO" ? difAtiva().ruptura : p === "PARCIAL" ? fracaoParcial : 1), 0) / partes.length;
   let danoFinal = Math.floor(golpe.dano * fracao);
   const bastiaoAtivo = jogador._armorPassivaAtiva === "Bastião" && jogador.life > jogador.maxLife * 0.5;
   if (bastiaoAtivo) danoFinal = Math.floor(danoFinal * 0.90);
   danoFinal = Math.max(1, danoFinal);
   jogador.life -= danoFinal;
   if (danoFinal > 0 && emChefeFinal()) danoNoChefeFinal = true;
+  if (danoFinal > 0 && temAgouro("LUA_DE_SANGUE") && ini.life > 0 && ini.life < ini.maxLife) {
+    const curaLua = Math.min(ini.maxLife - ini.life, Math.max(1, Math.floor(ini.maxLife * CURA_LUA_DE_SANGUE)));
+    ini.life += curaLua;
+    pushCombatLog(`! 🩸 [Lua de Sangue] ${ini.name} bebe o seu sangue (+${curaLua} HP).`);
+  }
   runStats.danoRecebido += danoFinal;
   resumo.danoTotal += danoFinal;
 
@@ -4812,6 +5642,8 @@ function aplicarGolpeDaFila(golpe: FilaAtaqueInimigo, partes: ResultadoParry[], 
     resumo.linhas.push(`<span style="color:#ff6b6b;">${ini.name} acertou</span>${tagDetalhe}: ${danoFinal} de dano.${bastMsg}`);
   }
   flashDanoDefesa(`-${danoFinal} HP`, parcial ? "#51cf66" : "#ff6b6b");
+  playSfx("dano");
+  tremerDanoRecebido(danoFinal >= jogador.maxLife * 0.2);
 
   // Armadura de Espinhos: reflete apenas no atacante deste golpe
   if (jogador.equippedArmor?.passiva?.onTakeDamage && danoFinal > 0) {
@@ -4832,6 +5664,7 @@ function aplicarGolpeDaFila(golpe: FilaAtaqueInimigo, partes: ResultadoParry[], 
   // e o SELO reduz a duração em 1 turno (debuff de 1 turno é evitado).
   const aplicarCondicao = (c: Condicao) => {
     jogador.adicionarCondicao({ ...c });
+    playSfx("debuff", 250);
     const icone = ICONE_CONDICAO[c.nome] ?? "!";
     resumo.linhas.push(`${icone} ${ini.name} aplicou ${c.nome} (${c.duracao}t) em você!`);
     pushCombatLog(`! ${icone} ${ini.name} aplicou ${c.nome} em você!`);
@@ -4858,6 +5691,14 @@ function aplicarGolpeDaFila(golpe: FilaAtaqueInimigo, partes: ResultadoParry[], 
     setParryWindowBonus((resumo.temVelocidade ? 20 : 0) + jogador.bonusJanelaParry + penalidadeJanelaParryClima(jogador) - (temLentidao ? 25 : 0));
   }
 
+  // Afixo Vampírico: cura 20% do dano que conectou
+  if (ini.temAfixo("VAMPIRICO") && danoFinal > 0 && ini.life > 0 && ini.life < ini.maxLife) {
+    const cura = Math.min(ini.maxLife - ini.life, Math.max(1, Math.floor(danoFinal * ROUBO_VAMPIRICO)));
+    ini.life += cura;
+    pushCombatLog(`! 🩸 [${AFIXOS.VAMPIRICO.nome}] ${ini.name} drenou +${cura} HP.`);
+    resumo.linhas.push(`<span style="color:${AFIXOS.VAMPIRICO.cor};">🩸 ${ini.name} drenou +${cura} HP.</span>`);
+  }
+
   // Colheita de Almas (Senhor das Trevas): cura o Soberano em 100% do dano causado ao jogador
   if (golpe.drenarVida && danoFinal > 0 && ini.life > 0) {
     const antesBoss = ini.life;
@@ -4879,8 +5720,8 @@ function finalizarFilaDefesa(resumo: ResumoDefesa) {
   fecharOverlayDefesa();
   atualizarBreuFimTurnoInimigo(inimigosAtuais, resumo.reenvolverNoBreu);
   avancarIntencoes();
-  const titulo = resumo.danoTotal === 0
-    ? `<span style="color:#ffd43b;">Você defendeu toda a investida!</span>`
+  const titulo = resumo.danoTotal === resumo.rupturaTotal
+    ? `<span style="color:#ffd43b;">Você defendeu toda a investida!</span>${resumo.rupturaTotal > 0 ? ` A Ruptura ainda tirou ${resumo.rupturaTotal} HP.` : ""}`
     : `Você sofreu ${resumo.danoTotal} de dano neste turno.`;
   atualizarLog(`${titulo}<br>${resumo.linhas.join("<br>")}`, () => {
     setTimeout(() => menuBatalhaPrincipal(true), 500);
@@ -4923,7 +5764,8 @@ function gerarOpcoesDeSala() {
   estadoAtual = "ESCOLHA_SALA";
   logMensagem = "Escolha seu próximo destino:";
 
-  const temFogueira = (salaAtual === 5);
+  prepararAndarSeNecessario();
+  const temFogueira = (salaAtual === 5) && !temAgouro("VIGILIA");
   const opcoesPossiveis: typeof opcoesAcao = [];
 
   if (temFogueira) {
@@ -4947,7 +5789,7 @@ function gerarOpcoesDeSala() {
   } else {
     const numPortas = Math.random() < 0.3 ? 3 : 2;
     const tipos = ["COMBATE", "ELITE", "FOGUEIRA", "ALTAR", "BAU", "PORTAL", "MERCADOR", "MISTERIO"];
-    const pesos = [52, 15, 5, 5, 5, 5, 6, 8];
+    const pesos = [52, 15 * difAtiva().multElite, temAgouro("VIGILIA") ? 0 : 5, 5, 5, 5, 6, 8];
 
     // Fase 4.4: permite até 2 portas COMBATE simultâneas (com pistas e criaturas distintas!),
     // enquanto eventos e elites continuam limitados a no máximo 1 por encruzilhada.
@@ -5069,12 +5911,13 @@ function eventoFogueira() {
   estadoAtual = "EVENTO_FOGUEIRA";
   logMensagem = "Você encontra uma fogueira acolhedora. Seu calor revigora seu corpo e mente."
     + (msgClimaFogueira ? `<br><span style="color:#4fc3f7;">❄️ ${msgClimaFogueira}</span>` : "");
+  const curaFogueira = 0.4 * difAtiva().multCuraFogueira;
   opcoesAcao = [
     {
-      texto: "Descansar (Cura 40% HP/Mana/Energia)", acao: () => {
-        jogador.life = Math.min(jogador.maxLife, jogador.life + Math.floor(jogador.maxLife * 0.4));
-        jogador.mana = Math.min(jogador.maxMana, jogador.mana + Math.floor(jogador.maxMana * 0.4));
-        jogador.energy = Math.min(jogador.maxEnergy, jogador.energy + Math.floor(jogador.maxEnergy * 0.4));
+      texto: `Descansar (Cura ${Math.round(curaFogueira * 100)}% HP/Mana/Energia)`, acao: () => {
+        jogador.life = Math.min(jogador.maxLife, jogador.life + Math.floor(jogador.maxLife * curaFogueira));
+        jogador.mana = Math.min(jogador.maxMana, jogador.mana + Math.floor(jogador.maxMana * curaFogueira));
+        jogador.energy = Math.min(jogador.maxEnergy, jogador.energy + Math.floor(jogador.maxEnergy * curaFogueira));
         atualizarLog("Você descansou e recuperou vida, mana e energia.", () => gerarOpcoesDeSala());
       }
     },
@@ -5201,17 +6044,24 @@ function eventoBauRandom() {
   estadoAtual = "EVENTO_RECOMPENSA";
   const bau = listaBaus[bauDaSalaTesouro(andarLoot(), jogador.luck)];
   const recompensa = abrirBau(bau, jogador, tetoLootExpedicao(expedicaoAtiva.id));
+  playSfx("bau");
   let carta: CartaRecompensa;
   if (recompensa.tipo === "arma") {
     jogador.weaponInventory.push(recompensa.item);
-    armasEncontradasNaRun.push(recompensa.item.name);
+    registrarArmaDaRun(recompensa.item.name);
     carta = cartaDeArma(recompensa.item);
   } else {
     jogador.inventory.push(recompensa.item.name);
     consumiveisEncontradosNaRun.push(recompensa.item.name);
     carta = cartaDeConsumivel(recompensa.item);
   }
-  mostrarTelaRecompensa([{ txt: `Sala do Tesouro · ${bau.nome}`, cor: "#fcc419" }], [carta], () => gerarOpcoesDeSala());
+  const selosBau = [{ txt: `Sala do Tesouro · ${bau.nome}`, cor: "#fcc419" }];
+  if (Math.random() < chanceRunaNoBau(dificuldadeAtiva)) {
+    const runa = sortearRuna();
+    dropsColetadosNaRun.push(runa);
+    selosBau.push({ txt: `${RUNAS[idRunaPorNome(runa) ?? "FURIA"].simbolo} ${runa} na sacola`, cor: RUNAS[idRunaPorNome(runa) ?? "FURIA"].cor });
+  }
+  mostrarTelaRecompensa(selosBau, [carta], () => gerarOpcoesDeSala());
 }
 
 // =================================================================
@@ -5219,7 +6069,7 @@ function eventoBauRandom() {
 // =================================================================
 let reliquiasCompradasNaRun = new Set<string>();
 
-function precoNoAndar(base: number): number {
+function precoNoAndarBase(base: number): number {
   return Math.max(10, Math.floor(base * fatorPrecoAndar(andarAtual, multiplicadorStatusInimigos)));
 }
 
@@ -5229,8 +6079,11 @@ function eventoMercador() {
   registrarAvancoSalaClima(jogador, false);
   estadoAtual = "EVENTO_MERCADOR";
 
+  // Arcano+: 1 item a menos e preços maiores; o Agouro Ganância encarece ainda mais.
+  const multPreco = difAtiva().multPrecoMercador * (temAgouro("GANANCIA") ? MULT_PRECO_GANANCIA : 1);
+  const precoNoAndar = (v: number) => Math.floor(precoNoAndarBase(v) * multPreco);
   const consumiveisDisponiveis = Object.values(listaConsumiveis).filter(c => c.price > 0);
-  const estoqueConsumiveis = [...consumiveisDisponiveis].sort(() => Math.random() - 0.5).slice(0, 2);
+  const estoqueConsumiveis = [...consumiveisDisponiveis].sort(() => Math.random() - 0.5).slice(0, Math.max(0, 2 - difAtiva().itensMercadorMenos));
   const reliquiasDisponiveis = RELIQUIAS_RUN.filter(r => !reliquiasCompradasNaRun.has(r.nome));
   const estoqueReliquias = [...reliquiasDisponiveis].sort(() => Math.random() - 0.5).slice(0, 2);
   const vendidos = new Set<string>();
@@ -5255,7 +6108,7 @@ function eventoMercador() {
   ofertas.push({
     id: "bandagens", texto: "🩹 Bandagens Limpas", descricao: "Recupera 35% da Vida Máxima agora.", preco: precoNoAndar(60),
     comprar: () => {
-      const cura = Math.floor(jogador.maxLife * 0.35);
+      const cura = Math.floor(jogador.maxLife * 0.35 * (temAgouro("FOME") ? 0.5 : 1));
       jogador.life = Math.min(jogador.maxLife, jogador.life + cura);
       return `Você enfaixa os ferimentos (+${cura} HP).`;
     },
@@ -5368,7 +6221,7 @@ function eventoMisterio() {
               jogador.pontosDeAtributo++;
               atualizarLog(`"Obrigado... deixe-me te ensinar algo." Ele compartilha técnicas de sobrevivência. (+1 Atributo)`, () => irParaTelaLevelUp());
             } else {
-              const ouro = precoNoAndar(120);
+              const ouro = precoNoAndarBase(120);
               jogador.gold += ouro;
               concluir(`"Não tenho muito... mas leve isto." Ele te entrega uma bolsa pesada. (+${ouro}G)`);
             }
@@ -5398,7 +6251,7 @@ function eventoMisterio() {
     }
     case "PEDRA_SANGUE": {
       const custoHp = Math.floor(jogador.maxLife * 0.2);
-      const ouro = precoNoAndar(150);
+      const ouro = precoNoAndarBase(150);
       logMensagem = `<span style="color:#da77f2;">[?] PEDRA DE SANGUE</span><br>Uma pedra vermelha pulsa sobre um pedestal. Moedas antigas brilham sob uma lâmina enferrujada.`;
       opcoesAcao = [];
       if (jogador.life > custoHp) {
@@ -5443,7 +6296,7 @@ function rolarRecompensaExclusiva(chance: number): string {
   const arma = listaArmas[nome];
   if (arma) {
     jogador.weaponInventory.push(arma);
-    armasEncontradasNaRun.push(nome);
+    registrarArmaDaRun(nome);
   } else if (listaArmaduras[nome]) {
     equipamentosEncontradosNaRun.push({ tipo: "armadura", nome });
   } else if (listaAcessorios[nome]) {
@@ -5454,6 +6307,19 @@ function rolarRecompensaExclusiva(chance: number): string {
   pushCombatLog(`* ★ RECOMPENSA EXCLUSIVA: ${nome}!`);
   ultimaExclusivaNome = nome;
   return `<br><span style="color:${expedicaoAtiva.corTema};">★ Recompensa Exclusiva de ${expedicaoAtiva.nome}: <strong>${nome}</strong>!</span> <small style="color:#888;">(salva ao extrair)</small>`;
+}
+
+/** Fase 6: chance da Relíquia Calamitosa no chefe final da Calamidade. */
+const CHANCE_RELIQUIA = 0.2;
+function rolarReliquiaCalamitosa(chance: number): string {
+  const nome = RELIQUIAS_CALAMITOSAS[expedicaoAtiva.id];
+  if (!nome || !listaAcessorios[nome] || Math.random() >= chance) return "";
+  const save = lerSave();
+  if (save.acessoriosExtras.includes(nome) || equipamentosEncontradosNaRun.some(e => e.nome === nome)) return "";
+  equipamentosEncontradosNaRun.push({ tipo: "acessorio", nome });
+  pushCombatLog(`* ☄ RELÍQUIA CALAMITOSA: ${nome}!`);
+  ultimaExclusivaNome = nome;
+  return `<br><span style="color:#ff4d4d;">☄ Relíquia Calamitosa: <strong>${nome}</strong>!</span> <small style="color:#888;">(salva ao extrair)</small>`;
 }
 
 function vencerBatalha() {
@@ -5478,7 +6344,7 @@ function vencerBatalha() {
   // Salas de Elite rendem +50% de XP e Ouro de sala
   const multRecompensaElite = combateAtualIsElite && salaAtual !== 7 ? 1.5 : 1.0;
   const xpBonusSala = Math.floor(((andarAtual * andarAtual * 20) + (salaAtual * andarAtual * 5)) * multiplicadorDificuldade * multRecompensaElite * difAtiva().xp);
-  const goldSala = Math.floor(((andarAtual * 5) + salaAtual) * multiplicadorDificuldade * jogador.goldMultiplier * multRecompensaElite * difAtiva().ouro);
+  const goldSala = Math.floor(((andarAtual * 5) + salaAtual) * multiplicadorDificuldade * jogador.goldMultiplier * multRecompensaElite * difAtiva().ouro * (temAgouro("GANANCIA") ? MULT_OURO_GANANCIA : 1));
   jogador.experience += xpBonusSala;
   jogador.gold += goldSala;
 
@@ -5501,10 +6367,11 @@ function vencerBatalha() {
     const bau = bauDoAndar(andarAtual + difAtiva().bonusLoot, multiplicadorDificuldade);
     bauRecompensaNome = bau.nome;
     const recompensa = abrirBau(bau, jogador, tetoLootExpedicao(expedicaoAtiva.id));
+    playSfx("bau");
 
     if (recompensa.tipo === "arma") {
       jogador.weaponInventory.push(recompensa.item);
-      armasEncontradasNaRun.push(recompensa.item.name);
+      registrarArmaDaRun(recompensa.item.name);
       battleSummary.armasEncontradas.push(recompensa.item);
     } else {
       jogador.inventory.push(recompensa.item.name);
@@ -5512,7 +6379,48 @@ function vencerBatalha() {
       battleSummary.consumiveisEncontrados.push(recompensa.item);
     }
 
+    // Chefe do andar caiu: a Marca da Calamidade se desfaz (e a Coroa do Eclipse zera).
+    definirMultMarca(1);
+    enemy.multDanoSala = 1;
+
+    // Fase 6: Runa garantida (marco Pesadelo Vencido) no primeiro chefe de andar da run
+    if (runaGarantidaPendente) {
+      runaGarantidaPendente = false;
+      const nomeRuna = sortearRuna();
+      dropsColetadosNaRun.push(nomeRuna);
+      battleSummary.drops.push(nomeRuna);
+      pushCombatLog(`* 🏅 [Pesadelo Vencido] Runa garantida da run: ${nomeRuna} (na sacola).`);
+    }
+    // Fase 6: a carta de Despertar aparece ao chegar nos andares 4, 7 e 10
+    if (temPesadeloVencido(lerSave()) && ANDARES_DESPERTAR.includes(andarAtual + 1) && andarAtual < expedicaoAtiva.andares) {
+      despertarPendente++;
+    }
+
+    // Fase 5: Ecos (Desafiador+) vão direto para o Altar dos Juramentos, mesmo se você morrer depois
+    ecosUltimoChefe = ecosDoAndar(dificuldadeAtiva, andarAtual >= expedicaoAtiva.andares);
+    if (ecosUltimoChefe > 0) {
+      adicionarEcos(ecosUltimoChefe);
+      pushCombatLog(`* ◈ +${ecosUltimoChefe} Ecos guardados no Altar dos Juramentos.`);
+    }
+
+    // Agouro Vigília: andar sem fogueira, mas o chefe deixa um Baú Épico extra.
+    if (temAgouro("VIGILIA")) {
+      const extra = abrirBau(listaBaus.EPICO!, jogador, tetoLootExpedicao(expedicaoAtiva.id));
+      if (extra.tipo === "arma") {
+        jogador.weaponInventory.push(extra.item);
+        registrarArmaDaRun(extra.item.name);
+        battleSummary.armasEncontradas.push(extra.item);
+      } else {
+        jogador.inventory.push(extra.item.name);
+        consumiveisEncontradosNaRun.push(extra.item.name);
+        battleSummary.consumiveisEncontrados.push(extra.item);
+      }
+      bauRecompensaNome = `${bauRecompensaNome} + ${listaBaus.EPICO!.nome} (Vigília)`;
+      pushCombatLog(`* ☾ [Vigília] Você atravessou o andar sem descanso: ${listaBaus.EPICO!.nome} extra (${extra.item.name}).`);
+    }
+
     mensagemExclusiva = rolarRecompensaExclusiva(andarAtual >= 10 ? 0.35 : andarAtual >= 7 ? 0.10 : 0);
+    if (emChefeFinal() && dificuldadeAtiva >= DIFICULDADE_MAX) mensagemExclusiva += rolarReliquiaCalamitosa(CHANCE_RELIQUIA);
 
     if (andarAtual >= 10) {
       const saveAntes = lerSave();
@@ -5523,6 +6431,12 @@ function vencerBatalha() {
       }
       const totalChefes = registrarChefeFinalDerrotado();
       const saveDepois = lerSave();
+      if (!temPesadeloVencido(saveAntes) && temPesadeloVencido(saveDepois)) {
+        anunciarMarco("Pesadelo Vencido", "+1 Runa garantida por run e as Habilidades Despertas, a partir da próxima run.");
+      }
+      if (!temCalamidadeVencida(saveAntes) && temCalamidadeVencida(saveDepois)) {
+        anunciarMarco("Calamidade Vencida", `Você agora é ${TITULO_CALAMIDADE}.`);
+      }
       if (!temDesbravador(saveAntes) && temDesbravador(saveDepois)) {
         anunciarMarco("Desbravador", "Nas próximas runs você começa escolhendo 1 carta de habilidade.");
       }
@@ -5555,9 +6469,10 @@ function vencerBatalha() {
     const bauElite = listaBaus[bauDaElite(andarLoot())];
     bauRecompensaNome = `${bauElite.nome} garantido`;
     const recompensaElite = abrirBau(bauElite, jogador, tetoLootExpedicao(expedicaoAtiva.id));
+    playSfx("bau");
     if (recompensaElite.tipo === "arma") {
       jogador.weaponInventory.push(recompensaElite.item);
-      armasEncontradasNaRun.push(recompensaElite.item.name);
+      registrarArmaDaRun(recompensaElite.item.name);
       battleSummary.armasEncontradas.push(recompensaElite.item);
     } else {
       jogador.inventory.push(recompensaElite.item.name);
@@ -5583,7 +6498,7 @@ function vencerBatalha() {
     if (armasFiltradas.length > 0) {
       const armaDropada = armasFiltradas[Math.floor(Math.random() * armasFiltradas.length)]!;
       jogador.weaponInventory.push(armaDropada);
-      armasEncontradasNaRun.push(armaDropada.name);
+      registrarArmaDaRun(armaDropada.name);
       battleSummary.armasEncontradas.push(armaDropada);
     }
   } else if (roll < chanceArma + chanceConsumivel) {
@@ -5635,6 +6550,7 @@ function custoDaHabilidadeTexto(s: Habilidade): string {
 }
 
 function renderEvolucaoHTML(): string {
+  if (modoDespertar) return renderDespertarHTML();
   const cartas = opcoesUpgradeAtuais.map((s, i) => {
     const cor = COR_RARIDADE[s.raridade] ?? "#adb5bd";
     const prox = s.nivel + 1;
@@ -5672,17 +6588,66 @@ function renderEvolucaoHTML(): string {
     </div>`;
 }
 
+/** Fase 6: carta de Despertar (nível 3 → Desperta), no mesmo layout da Evolução. */
+function renderDespertarHTML(): string {
+  const cor = "#ff922b";
+  const cartas = opcoesUpgradeAtuais.map((s, i) => {
+    const corRar = COR_RARIDADE[s.raridade] ?? "#adb5bd";
+    const pips = [1, 2, 3].map(() => `<span style="color:#fcc419;">●</span>`).join("") + `<span style="color:${cor};">✦</span>`;
+    return `
+      <button class="evo-carta desp-carta ${i === upgradeSelecionado ? "sel" : ""}" id="btn-acao-${i}" style="--rc-cor:${cor};">
+        <span class="rc-faixa"></span>
+        <span class="evo-corpo">
+          <span class="evo-topo"><span class="key-hint">[${i + 1}]</span><span style="color:${corRar};">${s.tipo === "PASSIVA" ? "PASSIVA" : "ATIVA"} · ${(ROTULO_RARIDADE[s.raridade] ?? s.raridade).toUpperCase()}</span></span>
+          <span class="evo-nome">${s.nome}</span>
+          <span class="evo-nivel">Nível <span class="evo-pips">${pips}</span> v3 → <span style="color:${cor};">✦ Desperta</span></span>
+          <span class="evo-desc">${s.descricao}</span>
+          <span class="evo-diffs"><span class="desp-rot">Efeito novo</span><span class="desp-efeito" style="color:${cor};">${DESPERTAS[s.nome]?.efeito ?? ""}</span></span>
+          <span class="evo-custo">${custoDaHabilidadeTexto(s)}</span>
+        </span>
+      </button>`;
+  }).join("");
+  const sel = opcoesUpgradeAtuais[upgradeSelecionado];
+  return `
+    <div class="evo-painel">
+      <div class="evo-cab">
+        <div class="evo-titulo" style="color:${cor};">✦ Despertar!</div>
+        <div class="evo-sub">Andar ${andarAtual + 1}: uma habilidade no nível 3 desperta um efeito novo.</div>
+      </div>
+      <div class="evo-cartas">${cartas}</div>
+      <div class="inv-rodape">
+        <span style="color:#888;">[1–${opcoesUpgradeAtuais.length}] escolher · [Enter] confirmar · clique duplo desperta direto</span>
+        <button class="action-btn-styled evo-confirmar" id="btn-acao-${opcoesUpgradeAtuais.length}"><span class="key-hint">(Enter)</span> <span id="evo-confirmar-nome">Despertar ${sel?.nome ?? ""}</span></button>
+      </div>
+    </div>`;
+}
+
 function selecionarUpgrade(i: number) {
   upgradeSelecionado = i;
   document.querySelectorAll(".evo-carta").forEach((el, k) => el.classList.toggle("sel", k === i));
   const nome = document.getElementById("evo-confirmar-nome");
-  if (nome) nome.textContent = `Evoluir ${opcoesUpgradeAtuais[i]?.nome ?? ""}`;
+  if (nome) nome.textContent = `${modoDespertar ? "Despertar" : "Evoluir"} ${opcoesUpgradeAtuais[i]?.nome ?? ""}`;
 }
 
 function confirmarUpgrade() {
   const skill = opcoesUpgradeAtuais[upgradeSelecionado];
   if (!skill) return;
   playSfx("hover");
+  if (modoDespertar) {
+    skill.desperta = true;
+    despertarPendente = Math.max(0, despertarPendente - 1);
+    modoDespertar = false;
+    jogador.sincronizarPassivas();
+    opcoesUpgradeAtuais = [];
+    pushCombatLog(`* ✦ ${skill.nome} DESPERTOU: ${DESPERTAS[skill.nome]?.efeito ?? ""}`);
+    logMensagem = `<div style="text-align:center;">
+      <h2 style="color:#ff922b;">✦ ${skill.nome} Despertou!</h2>
+      <p>${DESPERTAS[skill.nome]?.efeito ?? ""}</p>
+    </div>`;
+    opcoesAcao = [{ texto: "Continuar", acao: () => processarPosResumoBatalha() }];
+    render();
+    return;
+  }
   skill.nivel++;
   jogador.pendingSkillUpgrades--;
   jogador.sincronizarPassivas();
@@ -5711,6 +6676,25 @@ function ligarEvolucao() {
     }
     teclaPadrao?.call(window, e);
   };
+}
+
+/** Fase 6: abre a carta de Despertar (até 3 habilidades no nível 3 com efeito desperto). */
+function iniciarDespertar() {
+  const elegiveis = jogador.skills.filter(podeDespertar);
+  if (elegiveis.length === 0) {
+    despertarPendente = Math.max(0, despertarPendente - 1);
+    pushCombatLog(`* ✦ A carta de Despertar se apagou: nenhuma habilidade sua está no nível 3.`);
+    processarPosResumoBatalha();
+    return;
+  }
+  estadoAtual = "UPGRADE_SKILLS";
+  modoDespertar = true;
+  opcoesUpgradeAtuais = [...elegiveis].sort(() => 0.5 - Math.random()).slice(0, 3);
+  upgradeSelecionado = 0;
+  logMensagem = "";
+  opcoesAcao = opcoesUpgradeAtuais.map((s, i) => ({ texto: s.nome, acao: () => selecionarUpgrade(i) }));
+  opcoesAcao.push({ texto: "Despertar", acao: () => confirmarUpgrade() });
+  render();
 }
 
 function iniciarUpgradeSkills() {
@@ -6020,6 +7004,10 @@ function renderEscolhaDestinoHTML(): string {
 }
 
 function processarPosResumoBatalha() {
+  if (despertarPendente > 0) {
+    iniciarDespertar();
+    return;
+  }
   if (jogador.pendingSkillUpgrades > 0) {
     iniciarUpgradeSkills();
     return;
@@ -6037,6 +7025,7 @@ function processarPosResumoBatalha() {
         (jogador as any)._expedicaoConcluidaMsg = "";
       } else if (salaAtual === 7) {
         selos.push({ txt: "★ BOSS DERROTADO", cor: "#ff6b6b" });
+        if (ecosUltimoChefe > 0) selos.push({ txt: `◈ +${ecosUltimoChefe} Ecos`, cor: "#b197fc" });
       } else if (mensagemRecompensaElite) {
         selos.push({ txt: "★ ELITE DERROTADA", cor: "#fcc419" });
         selos.push({ txt: "+50% XP / Ouro da sala", cor: "#bbbbbb" });
@@ -6126,6 +7115,8 @@ function itensLobby(save: SaveData): ItemLobby[] {
       detalhe: `${plural(save.armasExtras.length, "arma", "armas")} · ${plural(save.armadurasExtras.length, "armadura", "armaduras")} · ${plural(save.acessoriosExtras.length, "acessório", "acessórios")} · ${plural(save.consumiveisExtras.length, "consumível", "consumíveis")}`, badge: "" },
     { id: "marcos", nome: "Marcos", grupo: "PROGRESSO", cor: "#fcc419", estado: "MARCOS",
       detalhe: proxMarco ? `Próximo: ${proxMarco.txt}` : "Todos os marcos alcançados", badge: `${marcosOk}/${marcos.length}` },
+    { id: "altar", nome: "Altar dos Juramentos", grupo: "PROGRESSO", cor: "#b197fc", estado: "ALTAR",
+      detalhe: altarDetalhe(save), badge: `◈ ${(save.ecos ?? 0).toLocaleString("pt-BR")}` },
     { id: "classes", nome: "Classes", grupo: "PROGRESSO", cor: "#da77f2", estado: "CLASSES",
       detalhe: `${classesLivres} de ${classesLivres + bloqueadas.length} liberadas${proxClasse ? ` · ${proxClasse.nome}: ${proxClasse.mensagemRequisito ?? `alcance o Andar ${proxClasse.andarDesbloqueio}`}` : ""}`, badge: "" },
     { id: "diario", nome: "Diário do Explorador", grupo: "PROGRESSO", cor: "#a9e34b", estado: "DIARIO",
@@ -6200,8 +7191,116 @@ function renderLobbyHTML(): string {
         </div>
         <div class="lb-menu">${grupos}</div>
       </div>
-      <div class="lb-dica">[1] ou [Enter] preparar a expedição · [2–8] abrir</div>
+      <div class="lb-dica">[1] ou [Enter] preparar a expedição · [2–9] abrir</div>
     </div>`;
+}
+
+// ---------- Altar dos Juramentos (fase 5) ----------
+let altarSel = 0;
+
+function altarDetalhe(save: SaveData): string {
+  const niveis = save.juramentos ?? {};
+  const feitos = JURAMENTOS.reduce((t, j) => t + Math.min(j.niveis, niveis[j.id] ?? 0), 0);
+  const total = JURAMENTOS.reduce((t, j) => t + j.niveis, 0);
+  const podeAlgum = JURAMENTOS.some(j => {
+    const c = custoJuramento(j, (niveis[j.id] ?? 0) + 1);
+    return c !== null && c <= (save.ecos ?? 0);
+  });
+  if (feitos === 0 && !(save.ecos ?? 0)) return "Ecos caem a cada andar concluído do Desafiador em diante";
+  return `${feitos}/${total} juramentos${podeAlgum ? " · dá para jurar mais um" : ""}`;
+}
+
+function renderAltarJuramentos(app: HTMLElement) {
+  const save = lerSave();
+  const ecos = save.ecos ?? 0;
+  const niveis = save.juramentos ?? {};
+  if (altarSel < 0 || altarSel >= JURAMENTOS.length) altarSel = 0;
+  const sel = JURAMENTOS[altarSel]!;
+
+  const colunas = RAMOS_JURAMENTO.map(ramo => {
+    const nos = JURAMENTOS.map((j, i) => ({ j, i })).filter(x => x.j.ramo === ramo.id).map(({ j, i }) => {
+      const nv = niveis[j.id] ?? 0;
+      const custo = custoJuramento(j, nv + 1);
+      const pips = Array.from({ length: j.niveis }, (_, k) => `<span style="${k < nv ? `background:${ramo.cor};border-color:${ramo.cor};` : ""}"></span>`).join("");
+      const estado = custo === null ? `<span style="color:${ramo.cor};">Completo</span>`
+        : `<span style="color:${ecos >= custo ? "#69db7c" : "#888"};">◈ ${custo}</span>`;
+      return `
+        <button class="alt-no${i === altarSel ? " sel" : ""}${custo === null ? " cheio" : ""}" data-altar-idx="${i}" style="--cor:${ramo.cor};">
+          <span class="alt-no-nome">${j.nome}</span>
+          <span class="alt-pips">${pips}</span>
+          <span class="alt-no-efeito">${nv > 0 ? j.efeito(nv) : "—"}</span>
+          <span class="alt-no-custo">${estado}</span>
+        </button>`;
+    }).join("");
+    return `<div class="alt-ramo"><span class="tl-rotulo" style="color:${ramo.cor};">${ramo.nome}</span>${nos}</div>`;
+  }).join("");
+
+  const nvSel = niveis[sel.id] ?? 0;
+  const custoSel = custoJuramento(sel, nvSel + 1);
+  const ramoSel = RAMOS_JURAMENTO.find(r => r.id === sel.ramo)!;
+  const podeJurar = custoSel !== null && ecos >= custoSel;
+  const agora = nvSel > 0 ? sel.efeito(nvSel) : "Nada ainda";
+  const depois = custoSel !== null ? sel.efeito(nvSel + 1) : "";
+
+  app.innerHTML = `
+    <div class="tl-tela">
+      <div class="tl-cab">
+        <h2 class="tl-titulo">Altar dos Juramentos</h2>
+        <span class="tl-dica"><span style="color:#b197fc;">◈ ${ecos.toLocaleString("pt-BR")} Ecos</span> · [←↑↓→] escolher · [F] jurar · [Esc] voltar</span>
+      </div>
+      <div class="alt-grade">${colunas}</div>
+      <div class="alt-detalhe" style="border-color:${ramoSel.cor};">
+        <div class="alt-detalhe-txt">
+          <span class="tl-rotulo" style="color:${ramoSel.cor};">${ramoSel.nome} · nível ${nvSel}/${sel.niveis}</span>
+          <span class="fer-nome" style="color:${ramoSel.cor};">${sel.nome}</span>
+          <span>Agora: <b>${agora}</b>${depois ? ` <span style="color:#888;">→</span> <b style="color:#69db7c;">${depois}</b>` : ""}</span>
+        </div>
+        <button class="tl-btn primario" id="btn-jurar" ${podeJurar ? "" : "disabled"}>${custoSel === null ? "Completo" : `[F] Jurar · ◈ ${custoSel}`}</button>
+      </div>
+      <span class="alt-nota">Ecos caem a cada andar concluído do Desafiador em diante (mais na dificuldade alta e no chefe final) e ficam guardados mesmo se você morrer. Os juramentos valem para todas as runs e têm teto.</span>
+      <div style="text-align:center;"><button class="btn-lobby tl-voltar" id="btn-voltar-altar">Voltar ao Lobby</button></div>
+    </div>`;
+
+  const selecionar = (i: number) => {
+    if (i < 0 || i >= JURAMENTOS.length || i === altarSel) return;
+    altarSel = i; playSfx("hover"); render();
+  };
+  const jurar = () => {
+    const j = JURAMENTOS[altarSel]!;
+    const nv = lerJuramentos()[j.id] ?? 0;
+    const custo = custoJuramento(j, nv + 1);
+    if (custo === null || !comprarJuramento(j.id, nv + 1, custo)) return;
+    playSfx("hit");
+    render();
+  };
+  const moverColuna = (dir: number) => {
+    const ramos = RAMOS_JURAMENTO.map(r => r.id);
+    const ri = ramos.indexOf(sel.ramo);
+    const alvoRamo = ramos[(ri + dir + ramos.length) % ramos.length]!;
+    const linha = JURAMENTOS.filter(j => j.ramo === sel.ramo).indexOf(sel);
+    const nosAlvo = JURAMENTOS.filter(j => j.ramo === alvoRamo);
+    selecionar(JURAMENTOS.indexOf(nosAlvo[Math.min(linha, nosAlvo.length - 1)]!));
+  };
+  const moverLinha = (dir: number) => {
+    const nos = JURAMENTOS.filter(j => j.ramo === sel.ramo);
+    const linha = nos.indexOf(sel) + dir;
+    if (linha >= 0 && linha < nos.length) selecionar(JURAMENTOS.indexOf(nos[linha]!));
+  };
+  document.querySelectorAll<HTMLElement>("[data-altar-idx]").forEach(el => {
+    el.onclick = () => { const i = Number(el.dataset.altarIdx); if (i === altarSel) jurar(); else selecionar(i); };
+  });
+  const bJ = document.getElementById("btn-jurar"); if (bJ && !bJ.hasAttribute("disabled")) bJ.onclick = jurar;
+  document.getElementById("btn-voltar-altar")!.onclick = () => { estadoAtual = "LOBBY"; render(); };
+  window.onkeydown = (e) => {
+    if (estadoAtual !== "ALTAR") return;
+    const k = e.key.toLowerCase();
+    if (k === "arrowright" || k === "d") { e.preventDefault(); moverColuna(1); return; }
+    if (k === "arrowleft" || k === "a") { e.preventDefault(); moverColuna(-1); return; }
+    if (k === "arrowdown" || k === "s") { e.preventDefault(); moverLinha(1); return; }
+    if (k === "arrowup" || k === "w") { e.preventDefault(); moverLinha(-1); return; }
+    if (k === "f" || k === "enter") { e.preventDefault(); jurar(); return; }
+    if (k === "escape") { estadoAtual = "LOBBY"; render(); }
+  };
 }
 
 function plural2(n: number, s: string, p: string): string {
@@ -6432,10 +7531,10 @@ function ligarCliquesLevelUp() {
 function rerrolarCartasLevelUp() {
   if (rerrolagensCartasRestantes <= 0 || skillsPendenteDeEscolha <= 0 || opcoesHabilidadesAtuais.length === 0) return;
   const antigas = new Set(opcoesHabilidadesAtuais.map(h => h.nome));
-  let novas = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck);
+  let novas = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck, chanceMiticaAtual());
   // Tenta algumas vezes trazer cartas diferentes das que estavam na mesa
   for (let t = 0; t < 6 && novas.every(h => antigas.has(h.nome)); t++) {
-    novas = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck);
+    novas = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck, chanceMiticaAtual());
   }
   if (novas.length === 0) return;
   opcoesHabilidadesAtuais = novas;
@@ -6473,6 +7572,7 @@ function confirmarLevelUp() {
   playSfx("hover");
   if (skill) {
     jogador.skills.push(skill);
+    if (skill instanceof SangueFrio) setRupturaAtual(0);
     jogador.sincronizarPassivas();
     skillsPendenteDeEscolha--;
     opcoesHabilidadesAtuais = [];
@@ -6492,7 +7592,7 @@ function confirmarLevelUp() {
 function irParaTelaLevelUp() {
   estadoAtual = "LEVEL_UP_SCREEN";
   if (skillsPendenteDeEscolha > 0 && opcoesHabilidadesAtuais.length === 0) {
-    opcoesHabilidadesAtuais = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck);
+    opcoesHabilidadesAtuais = sortearTresHabilidades(jogador.level, jogador.skills, jogador.classe, jogador.luck, chanceMiticaAtual());
     if (opcoesHabilidadesAtuais.length === 0) skillsPendenteDeEscolha = 0;
   }
   if (lvlSkillSel >= opcoesHabilidadesAtuais.length) lvlSkillSel = -1;
@@ -6569,7 +7669,8 @@ async function preloadAssets() {
     "/ost/sounds/Menu Selection Click.wav",
     "/ost/sounds/heartbeat_slow_0.wav",
     "/ost/sounds/hit01.wav",
-    "/ost/sounds/sd_0.wav"
+    "/ost/sounds/sd_0.wav",
+    ...Object.values(sfxFiles).flat().filter(a => !/sd_0|hit01|Menu Selection/.test(a)),
   ];
 
   const preloader = document.getElementById("preloader");
@@ -6622,4 +7723,3 @@ async function preloadAssets() {
 initSettings();
 initMusic();
 preloadAssets();
-

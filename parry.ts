@@ -37,6 +37,13 @@ export function setParryWindowBonus(v: number) { parryWindowBonus = v; }
 /** Multiplicador da janela dourada (PERFEITO) da defesa ativa — marco Intocável. */
 export let multJanelaDourada = 1;
 export function setMultJanelaDourada(v: number) { multJanelaDourada = v; }
+/** Fração do dano que passa no PERFEITO (Ruptura das dificuldades). Só para as legendas. */
+/** Ritmo global da defesa (Arcano+: 1.2 = minigames 20% mais rápidos). */
+export let multVelocidadeDefesa = 1;
+export function setMultVelocidadeDefesa(v: number) { multVelocidadeDefesa = v; }
+
+export let rupturaAtual = 0;
+export function setRupturaAtual(v: number) { rupturaAtual = v; }
 
 /** Fração do dano que atravessa um Bloqueio Parcial. */
 export const FRACAO_DANO_PARCIAL = 0.5;
@@ -113,6 +120,26 @@ export function tremerOverlay(overlay: HTMLElement): void {
   overlay.classList.add("shake-screen");
 }
 
+/**
+ * Tremida própria do dano recebido: um tranco vertical que amortece (o painel "afunda" com o golpe)
+ * e uma vinheta vermelha nas bordas da tela. As outras tremidas (crítico, golpe pesado) são um
+ * chacoalho em todas as direções, sem cor, então as duas não se confundem.
+ * `forte` (golpe de 20%+ da vida) aumenta a amplitude e a duração.
+ */
+export function tremerDanoRecebido(forte = false): void {
+  const alvo = document.getElementById("parry-container") ?? document.getElementById("app");
+  if (alvo) {
+    alvo.classList.remove("tremor-dano", "tremor-dano-forte");
+    void alvo.offsetWidth;
+    alvo.classList.add(forte ? "tremor-dano-forte" : "tremor-dano");
+  }
+  const vinheta = document.createElement("div");
+  vinheta.className = forte ? "vinheta-dano forte" : "vinheta-dano";
+  vinheta.addEventListener("animationend", () => vinheta.remove());
+  setTimeout(() => vinheta.remove(), 1000); // garantia caso a aba esteja em segundo plano
+  document.body.appendChild(vinheta);
+}
+
 // =================================================================
 // BARRA DE PARRY
 // =================================================================
@@ -159,7 +186,7 @@ export function showParryBar(onResult: (resultados: ResultadoParry[]) => void, c
   let speed = 0;
 
   function sortearZona() {
-    speed = (BASE_SPEED + parryStreak * SPEED_INCREMENT) * multVel * perfil.velocidade;
+    speed = (BASE_SPEED + parryStreak * SPEED_INCREMENT) * multVel * perfil.velocidade * multVelocidadeDefesa;
     const larguraPerfeito = Math.max(PERFEITO_MIN, PERFEITO_BASE - parryStreak * PERFEITO_DECREMENTO + parryWindowBonus * 0.25) * multJanelaDourada;
     const larguraLateral = Math.max(LATERAL_MIN * perfil.multLateral, (LATERAL_BASE - parryStreak * LATERAL_DECREMENTO + parryWindowBonus * 0.4) * perfil.multLateral);
     const larguraTotal = larguraPerfeito + larguraLateral * 2;
@@ -195,7 +222,7 @@ export function showParryBar(onResult: (resultados: ResultadoParry[]) => void, c
           <div id="parry-perfect" style="left:${inicioPerfeito}%; width:${fimPerfeito - inicioPerfeito}%; ${ocultarJanela}"></div>
           <div id="parry-cursor" style="left:${position}%;"></div>
         </div>
-        <div id="parry-legend"><span class="perfeito">[■] PERFEITO 0%</span> <span class="parcial">[■] BLOQUEIO 50%</span></div>
+        <div id="parry-legend"><span class="perfeito">[■] PERFEITO ${Math.round(rupturaAtual * 100)}%</span> <span class="parcial">[■] BLOQUEIO 50%</span></div>
         <div id="parry-streak">Streak: ${parryStreak}</div>
       </div>`;
     overlay.querySelector("#parry-bar")?.addEventListener("pointerdown", onPointer);
@@ -211,7 +238,8 @@ export function showParryBar(onResult: (resultados: ResultadoParry[]) => void, c
     cancelAnimationFrame(animFrameId);
     resultados.push(r);
 
-    if (r === "PERFEITO") parryStreak++;
+    if (r === "PERFEITO") { parryStreak++; playSfx("parryPerfeito"); }
+    else if (r === "PARCIAL") playSfx("parryParcial");
     else if (r === "FALHA") parryStreak = 0; // PARCIAL mantém o streak
 
     const cursor = overlay.querySelector<HTMLElement>("#parry-cursor");

@@ -7,6 +7,8 @@ import type { enemy } from "./enemies.js";
 import type { Condicao } from "./conditions.js";
 import type { ModoParry } from "./parry.js";
 import { reducaoPorDefesa } from "./balance.js";
+import { MULT_FRENETICO, LIMIAR_FRENETICO } from "./affixes.js";
+import { estadoAndar } from "./agouros.js";
 import {
   ehSoberano,
   getArquetipoSubBoss,
@@ -190,6 +192,11 @@ export function rolarIntencao(ini: enemy, grupo: enemy[]): IntencaoInimigo {
     if (intSoberano) return intSoberano;
   }
 
+  // 2ª fase das dificuldades: um golpe PESADO a cada 3 turnos
+  if (ini.forcaPesadoFase2()) {
+    return { tipo: "PESADO", multDano: MULT_INTENCAO.PESADO, rotulo: "PESADO" };
+  }
+
   const especial = perfilEspecial(ini.name);
   let tatico = perfilTatico(ini.name);
   const arqSubBoss = ini.isBoss ? getArquetipoSubBoss(ini) : null;
@@ -255,7 +262,8 @@ export function calcularDanoContraJogador(
 ): number {
   if (multDano <= 0) return 0;
   const reducao = reducaoPorDefesa(defesaJogador);
-  return Math.max(1, Math.floor(ini.attackPower * multDano * (1 - reducao) * multDanoSofrido));
+  const multFrenetico = ini.temAfixo("FRENETICO") && ini.life < ini.maxLife * LIMIAR_FRENETICO ? MULT_FRENETICO : 1;
+  return Math.max(1, Math.floor(ini.attackPower * multDano * multFrenetico * estadoAndar.multMarca * (1 - reducao) * multDanoSofrido));
 }
 
 const CLASSE_TAG: Record<TipoIntencao, string> = {

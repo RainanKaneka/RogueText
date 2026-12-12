@@ -31,7 +31,7 @@ As dificuldades contam **por expedição**: concluir Gelo no Pesadelo libera Gel
 |---|---|---|---|---|---|
 | Libera ao | — | concluir no Normal | concluir no Desafiador | concluir no Pesadelo | concluir no Arcano |
 | Vida dos inimigos | ×1 | ×1,5 | ×2,6 | ×4,8 | ×9 |
-| Ataque dos inimigos | ×1 | ×1,25 | ×1,6 | ×2,1 | ×2,8 |
+| Ataque dos inimigos | ×1 | ×1,05 | ×1,6 | ×2,1 | ×2,9 |
 | Ouro | ×1 | ×1,5 | ×2,2 | ×3,2 | ×4,5 |
 | XP | ×1 | ×1,3 | ×1,6 | ×2,0 | ×2,5 |
 | Andar efetivo do loot | +0 | +1 | +2 | +3 | +4 |
@@ -105,28 +105,28 @@ Alguns Agouros trazem vantagem junto com o risco, como as condições do Hades. 
 ## 7. Prova: o veterano do Normal não passa do andar 1 em Calamidade
 
 Herói "veterano", que concluiu Trevas no Normal, começando uma run (nível 1):
-- Arma: **Foice do Ceifeiro +5** (Única, 188 de dano base). Com Guerreiro e anel dá **273 de dano por golpe**.
+- Arma: **Foice do Ceifeiro +5** (Única, 188 de dano base). Com Guerreiro e Anel de Cinzas dá **304 de dano por golpe**.
 - Vida **250** (100 + armadura Lendária de +150).
 - **19 de DEF** (24% de redução).
 
-Modelo com os números do jogo (`balance.ts`, escala de Trevas ×1,35, inimigos comuns do andar 1 com ~80 HP / 30 ATK base, chefe Alfa das Sombras):
+Números tirados do jogo pelo simulador da fase 7 (`npm run simular`): escala de Trevas ×1,35, média dos três comuns do andar 1, chefe Alfa das Sombras com a 2ª fase contada como vida a mais:
 
 | Andar 1 de Trevas | Comum: vida (golpes) | Comum: dano por ataque (no PERFEITO) | Chefe: vida (golpes) | Chefe: normal/pesado |
 |---|---|---|---|---|
-| Normal | 108 (1) | 31 (0) | 424 (2) | 44 / 70 |
-| Desafiador | 162 (1) | 39 (0) | 636 (3) | 55 / 88 |
-| Pesadelo | 281 (2) | 50 (5) | 1.102 (5) | 70 / 113 |
-| Arcano | 518 (2) | 65 (13) | 2.035 (8) | 92 / 148 |
-| **Calamidade** | **972 (4)** | **87 (26)** | **3.816 (14)** | **123 / 197** |
+| Normal | 99 (1) | 28 (0) | 424 (2) | 43 / 70 |
+| Desafiador | 149 (1) | 30 (0) | 636 (3) | 46 / 73 |
+| Pesadelo | 257 (1) | 45 (4) | 1.267 (5) | 70 / 112 |
+| Arcano | 475 (2) | 60 (12) | 2.340 (8) | 92 / 147 |
+| **Calamidade** | **891 (3)** | **83 (24)** | **4.387 (15)** | **127 / 204** |
 
 Em Calamidade, o andar 1 tem ~7 salas com 2–3 inimigos (todos com afixo), mais o chefe. São uns **80 golpes do jogador** e **mais de 60 ataques inimigos**.
-- **Mesmo defendendo tudo PERFEITO**, a Ruptura faz passar ~26 por ataque: são **mais de 1.500 de dano** contra 250 de vida, e as fogueiras curam metade.
+- **Mesmo defendendo tudo PERFEITO**, a Ruptura faz passar ~24 por ataque: são **mais de 1.500 de dano** contra 250 de vida, e as fogueiras curam metade.
 - **Sem defender perfeito**, 3 golpes comuns matam.
-- O chefe do andar 1 sozinho pede 14 golpes, e o pesado dele tira 80% da vida.
+- O chefe do andar 1 sozinho pede 15 golpes, e o pesado dele tira 80% da vida.
 
 O veterano **não passa do andar 1**, e isso não depende de azar.
 
-Já no Desafiador o mesmo veterano joga confortável, e no Pesadelo sente a mudança. A escada é íngreme no fim, não no começo.
+Já no Desafiador o mesmo veterano joga confortável, e no Pesadelo sente a mudança. A escada é íngreme no fim, não no começo. A seção 13 mostra isso medido.
 
 ## 8. Os sistemas que fazem o jogador subir junto
 
@@ -230,3 +230,55 @@ Cada fase deixa o jogo jogável, então dá para lançar e testar uma de cada ve
 - **Explosão de números na tela:** o dano chega na casa dos milhares. Vale usar "1,2 mil" no log a partir de 10.000.
 - **Farm infinito na Calamidade:** os Juramentos têm teto, e as Relíquias são troféus, não exigências.
 - **Ruptura frustrante:** a Égide dos Juramentos e a Runa da Égide dão resposta. O jogador sempre tem um jeito de investir em defesa.
+
+## 13. Resultado da simulação (fase 7)
+
+`npm run simular` roda `scripts/simularDificuldades.ts`, uma simulação Monte Carlo com as fórmulas reais do jogo: herói, Foice e Couraça, refino, Grau, Juramentos, runas, inimigos, multiplicadores e intenções.
+- Opções: `--exp <id>`, `--runs <n>`, `--seed <n>`.
+- `--set 1.ataque=1.1` testa um número sem editar o `balance.ts`.
+- O script sai com código 1 se alguma meta falhar.
+
+**Premissas do modelo**
+- Cada andar tem 5 combates de 1 a 3 inimigos, 1 fogueira e o chefe.
+- Cada afixo vale +20% de vida e +8% de dano.
+- A defesa ativa vira chances de PERFEITO, PARCIAL ou FALHA em três perfis: Mediano (45/35), Bom (70/22) e Excelente (85/12). A janela dourada menor e os minigames mais rápidos reduzem essas chances.
+- O jogador farma 3 runs completas em cada dificuldade antes de subir. Os Ecos vão para o Altar, sempre no nível mais barato.
+- A âncora é que o veterano conclui o Normal. Para chegar a ela, as habilidades, as poções achadas e as curas entram como um ajuste fixo: dano ×2, 50% de área, 4% de cura por turno e 2 poções por andar.
+
+**Builds de referência** (dano médio por golpe no nível inicial)
+
+| Build | Grau | Refino | Juramentos / runas / extras | Dano | Vida |
+|---|---|---|---|---|---|
+| Veterano do Normal | 0 | +5 | — | 313 (×1,00) | 250 |
+| Entrando no Pesadelo | I | +5 | 39 Ecos | 469 (×1,50) | 327 |
+| Entrando no Arcano | II | +5 | 117 Ecos, 1 runa de cada | 783 (×2,50) | 548 |
+| Entrando na Calamidade | III | +8 | 237 Ecos, 1 runa de cada, extras ×1,10 | 1.496 (×4,78) | 819 |
+| No máximo | IV | +10 | Juramentos no máximo, 2 runas de cada, extras ×1,20 | 2.774 (×8,86) | 1.118 |
+
+**Resultado em Trevas** (1.500 runs por célula, jogador Bom salvo indicação)
+
+| Situação | Passa do andar 1 | Conclui |
+|---|---|---|
+| Veterano no Normal | 100% | 90% |
+| Veterano no Desafiador | 100% | 72% |
+| Veterano no Pesadelo | 100% | 0% (chega ao andar 5 em 92%) |
+| Veterano na Calamidade (Bom / Excelente) | 5% / 11% | 0% |
+| Quem entra no Pesadelo / depois do farm | 100% / 100% | 1% / 78% |
+| Quem entra no Arcano / depois do farm | 100% / 100% | 1% / 61% |
+| Quem entra na Calamidade | 99% | 0% |
+| No máximo na Calamidade (Mediano / Bom / Excelente) | 100% | 3% / 36% / 67% |
+
+**Ajustes que saíram dela**
+- **Ataque do Desafiador: ×1,25 → ×1,05.** Com ×1,25, o veterano concluía só 45% das runs, porque o dano dos andares 9 e 10 somado às elites com afixo virava um muro. O Desafiador passa a pesar na vida (×1,5) e nas elites, não no dano recebido.
+- **Ataque da Calamidade: ×2,8 → ×2,9.** Com ×2,8, o veterano passava do andar 1 em 7% das runs. Com ×2,9 são 5%, e quem está no máximo e joga Excelente ainda conclui 67%.
+
+**Metas conferidas (20/20)**
+- A distância ao entrar em cada dificuldade fica entre 1,50× e 1,92×, dentro da faixa de 1,5–2,2 da §8.7.
+- O farm de cada degrau fecha essa distância (1,00× a 1,04×).
+- No máximo, a Calamidade tem o ritmo do Normal (1,02×), e o orçamento de poder dá ×8,9.
+
+**Limites**
+- As metas da §7 valem para **Trevas**. Nas outras expedições, o veterano com a Foice +5 atravessa a Calamidade, porque essa build é forte demais para elas. Cada uma pediria um veterano com o equipamento dela.
+- O modelo não tem eventos, loja, baús nem troca de equipamento durante a run.
+- O efeito de cada habilidade e cada afixo é médio, não individual.
+

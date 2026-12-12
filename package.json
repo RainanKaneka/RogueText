@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "vite"
+    "dev": "vite",
+    "simular": "tsx scripts/simularDificuldades.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

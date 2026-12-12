@@ -6,6 +6,12 @@ export interface DropItem {
   tier: number;
   /** Essência única de chefe final: sempre cai do chefe e é reservada para forjar Recompensas Exclusivas. */
   essencia?: boolean;
+  /** Fragmento de Grau (1–4): só serve para Elevar Grau no Ferreiro. */
+  fragmentoGrau?: number;
+  /** Runa (fase 5): vai num encaixe de item de Grau II/IV. */
+  runa?: boolean;
+  /** Pó Estelar (fase 5): paga o Refino +6 a +10. */
+  poEstelar?: boolean;
 }
 
 // Todos os itens de drop do jogo
@@ -147,6 +153,18 @@ export const dropsDB: Record<string, DropItem> = {
   "Cristal de Alma": { nome: "Cristal de Alma", descricao: "Gema que aprisiona o eco de uma alma devorada.", tier: 8 },
 
   // ── Essências de Chefes Finais (forjam as Recompensas Exclusivas) ───
+  // Fragmentos de Grau — caem de chefes e elites nas dificuldades (Desafiador = I … Calamidade = IV)
+  "Fragmento de Grau I": { nome: "Fragmento de Grau I", descricao: "Lasca de metal que lembra a forja de um Desafiador. Eleva um item ao Grau I.", tier: 10, fragmentoGrau: 1 },
+  "Fragmento de Grau II": { nome: "Fragmento de Grau II", descricao: "Estilhaço frio, nascido no Pesadelo. Eleva um item ao Grau II.", tier: 10, fragmentoGrau: 2 },
+  "Fragmento de Grau III": { nome: "Fragmento de Grau III", descricao: "Cristal que dobra a luz como o Arcano dobra a realidade. Eleva um item ao Grau III.", tier: 10, fragmentoGrau: 3 },
+  "Fragmento de Grau IV": { nome: "Fragmento de Grau IV", descricao: "Brasa que não esfria, tirada da Calamidade. Eleva um item ao Grau IV.", tier: 10, fragmentoGrau: 4 },
+  "Pó Estelar": { nome: "Pó Estelar", descricao: "Poeira que brilha mesmo no escuro, juntada no Arcano e na Calamidade. Paga o Refino +6 a +10.", tier: 10, poEstelar: true },
+  "Runa da Fúria": { nome: "Runa da Fúria", descricao: "Runa de encaixe: +12% de dano.", tier: 10, runa: true },
+  "Runa da Égide": { nome: "Runa da Égide", descricao: "Runa de encaixe: o PERFEITO cura 3% da vida máxima.", tier: 10, runa: true },
+  "Runa do Eco": { nome: "Runa do Eco", descricao: "Runa de encaixe: 15% de chance de repetir a habilidade.", tier: 10, runa: true },
+  "Runa da Sangria": { nome: "Runa da Sangria", descricao: "Runa de encaixe: críticos aplicam Sangrando.", tier: 10, runa: true },
+  "Runa do Bastião": { nome: "Runa do Bastião", descricao: "Runa de encaixe: +10% de vida máxima.", tier: 10, runa: true },
+  "Runa da Clareza": { nome: "Runa da Clareza", descricao: "Runa de encaixe: −1 turno nas condições recebidas.", tier: 10, runa: true },
   "Selo do Senhor da Masmorra": { nome: "Selo do Senhor da Masmorra", descricao: "Selo real que comandava todas as criaturas das ruínas.", tier: 10, essencia: true },
   "Coração do Dragão de Gelo": { nome: "Coração do Dragão de Gelo", descricao: "Coração congelado que ainda bate, lento como uma geleira.", tier: 10, essencia: true },
   "Coração do Dragão de Fogo": { nome: "Coração do Dragão de Fogo", descricao: "Coração incandescente que derrete a pedra onde repousa.", tier: 10, essencia: true },
